@@ -106,6 +106,28 @@ class RestaurantListSearchTest(TestCase):
         self.assertIn('Ramen House', names)
         self.assertNotIn('Pizza Place', names)
 
+    def test_search_ignores_accents_in_data(self):
+        make_restaurant(name='Café Crème')
+        names = [r.name for r in self.client.get(self.url, {'q': 'cafe'}).context['restaurants']]
+        self.assertEqual(names, ['Café Crème'])
+
+    def test_search_ignores_accents_in_query(self):
+        make_restaurant(name='Cafe Creme')
+        names = [r.name for r in self.client.get(self.url, {'q': 'café'}).context['restaurants']]
+        self.assertEqual(names, ['Cafe Creme'])
+
+    def test_accent_match_not_hidden_by_full_text_hit(self):
+        make_restaurant(name='Cafe Nord')
+        make_restaurant(name='Café Sud')
+        names = sorted(r.name for r in self.client.get(self.url, {'q': 'cafe'}).context['restaurants'])
+        self.assertEqual(names, ['Cafe Nord', 'Café Sud'])
+
+    def test_search_by_city_ignores_accents(self):
+        make_restaurant(name='Bagel Shop', city='Montréal')
+        make_restaurant(name='Pizza Place', city='Vancouver')
+        names = [r.name for r in self.client.get(self.url, {'q': 'montreal'}).context['restaurants']]
+        self.assertEqual(names, ['Bagel Shop'])
+
     def test_search_by_city(self):
         make_restaurant(name='Ramen House', city='Toronto')
         make_restaurant(name='Pizza Place', city='Vancouver')

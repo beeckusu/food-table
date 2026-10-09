@@ -22,7 +22,7 @@ class RestaurantSearchApiView(LoginRequiredMixin, View):
                 return JsonResponse({'results': []})
 
             restaurants = Restaurant.objects.filter(
-                name__icontains=query
+                name__unaccent__icontains=query
             ).order_by('name')[:20]
 
         results = [

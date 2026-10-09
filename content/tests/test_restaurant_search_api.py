@@ -17,6 +17,13 @@ class RestaurantSearchApiViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.json()['results']), 1)
 
+    def test_query_ignores_accents(self):
+        Restaurant.objects.create(name='Pâtisserie Royale', city='Montréal', country='Canada')
+        Restaurant.objects.create(name='Patisserie Nord', city='Toronto', country='Canada')
+        for query in ('patiss', 'pâtiss'):
+            names = sorted(r['name'] for r in self.client.get(self.url, {'q': query}).json()['results'])
+            self.assertEqual(names, ['Patisserie Nord', 'Pâtisserie Royale'])
+
     def test_short_query_returns_empty(self):
         response = self.client.get(self.url, {'q': 'n'})
         self.assertEqual(response.json()['results'], [])

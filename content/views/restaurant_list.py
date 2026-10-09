@@ -11,9 +11,15 @@ from content.utils.search import build_prefix_search_query
 def _filter_by_search(qs, query):
     """
     Narrow a Restaurant queryset to those matching a free-text query.
-    Tries full-text prefix matching first, falling back to ILIKE on
-    name/city/street address for short or partial fragments it might miss.
+    Combines full-text prefix matching with accent-insensitive ILIKE on
+    name/city/street address, so partial fragments and accent variants
+    ("cafe" vs "Café") aren't hidden by a partial full-text hit.
     """
+    text_match = (
+        Q(name__unaccent__icontains=query)
+        | Q(city__unaccent__icontains=query)
+        | Q(street_address__unaccent__icontains=query)
+    )
     search_query = build_prefix_search_query(query)
     if search_query is not None:
         try:
@@ -21,10 +27,8 @@ def _filter_by_search(qs, query):
         except ProgrammingError:
             matched_ids = []
         if matched_ids:
-            return qs.filter(pk__in=matched_ids)
-    return qs.filter(
-        Q(name__icontains=query) | Q(city__icontains=query) | Q(street_address__icontains=query)
-    )
+            return qs.filter(Q(pk__in=matched_ids) | text_match)
+    return qs.filter(text_match)
 
 
 class RestaurantListView(LoginRequiredMixin, ListView):

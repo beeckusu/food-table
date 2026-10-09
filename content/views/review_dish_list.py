@@ -285,13 +285,13 @@ class ReviewDishListView(LoginRequiredMixin, ListView):
         if cleaned_data.get('search'):
             search_term = cleaned_data['search']
             queryset = queryset.filter(
-                Q(dish_name__icontains=search_term) |
-                Q(encyclopedia_entry__name__icontains=search_term)
+                Q(dish_name__unaccent__icontains=search_term) |
+                Q(encyclopedia_entry__name__unaccent__icontains=search_term)
             )
 
         if cleaned_data.get('restaurant_search'):
             queryset = queryset.filter(
-                restaurant__name__icontains=cleaned_data['restaurant_search']
+                restaurant__name__unaccent__icontains=cleaned_data['restaurant_search']
             )
 
         link_status = cleaned_data.get('link_status')
@@ -359,15 +359,15 @@ class ReviewDishListView(LoginRequiredMixin, ListView):
         if cleaned_data.get('search'):
             search_term = cleaned_data['search']
             queryset = queryset.filter(
-                Q(menu_item__name__icontains=search_term) |
-                Q(menu_item__encyclopedia_entry__name__icontains=search_term)
+                Q(menu_item__name__unaccent__icontains=search_term) |
+                Q(menu_item__encyclopedia_entry__name__unaccent__icontains=search_term)
             )
 
         # Restaurant search filter - searches restaurant names
         if cleaned_data.get('restaurant_search'):
             restaurant_term = cleaned_data['restaurant_search']
             queryset = queryset.filter(
-                review__restaurant__name__icontains=restaurant_term
+                review__restaurant__name__unaccent__icontains=restaurant_term
             )
 
         # Link status filter

@@ -133,6 +133,23 @@ class AnticipatedDishListTest(TestCase):
     def test_anticipated_restaurant_search(self):
         self.assertEqual(self.names(self.get(dish_kind='anticipated', restaurant_search='taco')), ['Al Pastor'])
 
+    def test_anticipated_search_ignores_accents(self):
+        cafe = Restaurant.objects.create(name='Café Lumière')
+        RestaurantDish.objects.create(restaurant=cafe, dish_name='Crème Brûlée')
+        self.assertEqual(self.names(self.get(dish_kind='anticipated', search='creme brulee')), ['Crème Brûlée'])
+        self.assertEqual(self.names(self.get(dish_kind='anticipated', restaurant_search='cafe')), ['Crème Brûlée'])
+
+    def test_tried_search_ignores_accents(self):
+        cafe = Restaurant.objects.create(name='Cafe Lumiere')
+        review = Review.objects.create(
+            restaurant=cafe, visit_date=date(2025, 2, 1), entry_time=time(19, 0),
+            party_size=2, rating=80, created_by=self.staff,
+        )
+        item = MenuItem.objects.create(restaurant=cafe, name='Creme Brulee')
+        ReviewDish.objects.create(review=review, menu_item=item, dish_rating=85)
+        self.assertEqual(self.names(self.get(search='crème')), ['Creme Brulee'])
+        self.assertEqual(self.names(self.get(restaurant_search='café')), ['Creme Brulee'])
+
     def test_anticipated_ignores_tried_only_filters_and_sorts(self):
         response = self.get(dish_kind='anticipated', rating_min=95, cost_min=10, sort='rating_desc')
         self.assertEqual(response.status_code, 200)
