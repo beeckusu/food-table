@@ -2,7 +2,9 @@ from django.http import JsonResponse
 from django.views import View
 from django.utils.decorators import method_decorator
 from django.contrib.auth.decorators import login_required
+from django.contrib.postgres.lookups import Unaccent
 from django.contrib.postgres.search import TrigramSimilarity
+from django.db.models import Value
 from content.models import Encyclopedia
 
 
@@ -27,12 +29,13 @@ class EncyclopediaSuggestApiView(View):
         if not dish_name:
             return JsonResponse({'suggestions': []})
 
-        # Use PostgreSQL's trigram similarity for fuzzy matching
+        # Use PostgreSQL's trigram similarity for fuzzy matching, comparing
+        # unaccented forms so "Com Tam" still suggests "Cơm Tấm"
         # Filter by similarity threshold (0.25 catches more typos/variations)
         # Order by similarity score (highest first)
         suggestions = (
             Encyclopedia.objects
-            .annotate(similarity=TrigramSimilarity('name', dish_name))
+            .annotate(similarity=TrigramSimilarity(Unaccent('name'), Unaccent(Value(dish_name))))
             .filter(similarity__gt=0.25)
             .order_by('-similarity')[:5]
         )

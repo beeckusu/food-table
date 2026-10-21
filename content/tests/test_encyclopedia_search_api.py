@@ -95,3 +95,46 @@ class EncyclopediaSearchApiViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         names = [r['name'] for r in json.loads(response.content)['results']]
         self.assertEqual(names[0], 'Kung Pao Chicken')
+
+    def test_query_ignores_accents(self):
+        make_entry(name='Cơm Tấm', description='Vietnamese broken rice', slug='com-tam')
+
+        for query in ('com tam', 'Com', 'cơm tấm'):
+            response = self.client.get(self.url, {'q': query})
+            names = [r['name'] for r in json.loads(response.content)['results']]
+            self.assertIn('Cơm Tấm', names, msg=f'query={query!r}')
+
+    def test_accent_match_not_hidden_by_full_text_hit(self):
+        make_entry(name='Com Chay', description='Crispy rice', slug='com-chay')
+        make_entry(name='Cơm Tấm', description='Vietnamese broken rice', slug='com-tam')
+
+        response = self.client.get(self.url, {'q': 'com'})
+
+        names = sorted(r['name'] for r in json.loads(response.content)['results'])
+        self.assertEqual(names, ['Com Chay', 'Cơm Tấm'])
+
+    def test_exact_name_match_ignores_accents(self):
+        make_entry(name='Pho Ga', description='Pho with chicken', slug='pho-ga')
+        make_entry(name='Phở', description='Vietnamese noodle soup', slug='pho')
+
+        response = self.client.get(self.url, {'q': 'pho'})
+
+        names = [r['name'] for r in json.loads(response.content)['results']]
+        self.assertEqual(names[0], 'Phở')
+
+
+class EncyclopediaSuggestApiViewTest(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        self.client = Client()
+        staff = get_user_model().objects.create_user(username='staff', password='pw', is_staff=True)
+        self.client.force_login(staff)
+        self.url = reverse('content:api_encyclopedia_suggest')
+
+    def test_suggestions_ignore_accents(self):
+        make_entry(name='Cơm Tấm', description='Vietnamese broken rice', slug='com-tam')
+
+        response = self.client.get(self.url, {'dish_name': 'Com Tam'})
+
+        names = [s['name'] for s in json.loads(response.content)['suggestions']]
+        self.assertEqual(names, ['Cơm Tấm'])
