@@ -1,5 +1,6 @@
 from django.views import View
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse, HttpResponseForbidden
 from content.models import Restaurant
@@ -22,6 +23,9 @@ class RestaurantDishesApiView(LoginRequiredMixin, View):
                 'name': dish.dish_name,
                 'status': dish.status,
                 'notes': dish.notes,
+                'excitement': dish.excitement,
+                'excitement_url': reverse('content:api_restaurant_dish_excitement', args=[dish.pk]),
+                'notes_url': reverse('content:api_restaurant_dish_notes', args=[dish.pk]),
                 'recommended': recommended,
             })
 

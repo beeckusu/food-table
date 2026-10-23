@@ -34,6 +34,7 @@ from .encyclopedia_quick_create_api import EncyclopediaQuickCreateApiView
 from .dish_link_api import DishLinkApiView
 from .restaurant_dish_link_api import RestaurantDishLinkApiView
 from .restaurant_dish_excitement_api import RestaurantDishExcitementApiView
+from .restaurant_dish_notes_api import RestaurantDishNotesApiView
 from .dish_image_api import DishImageUploadApiView
 from .review_list import ReviewListView
 from .review_detail import ReviewDetailView
@@ -87,6 +88,7 @@ __all__ = [
     'DishLinkApiView',
     'RestaurantDishLinkApiView',
     'RestaurantDishExcitementApiView',
+    'RestaurantDishNotesApiView',
     'DishImageUploadApiView',
     'ReviewListView',
     'ReviewDetailView',

@@ -39,6 +39,21 @@ class RestaurantDishesApiViewTest(TestCase):
         names = sorted(d['name'] for d in data['results'])
         self.assertEqual(names, ['Gyoza', 'Ramen'])
 
+    def test_returns_excitement_and_edit_urls(self):
+        dish = RestaurantDish.objects.create(
+            restaurant=self.restaurant, dish_name='Gyoza', status=RestaurantDish.STATUS_WISHLIST, excitement=7,
+        )
+        RestaurantDish.objects.create(restaurant=self.restaurant, dish_name='Ramen', status=RestaurantDish.STATUS_WISHLIST)
+        data = json.loads(self.client.get(self.url()).content)
+        by_name = {d['name']: d for d in data['results']}
+        self.assertEqual(by_name['Gyoza']['excitement'], 7)
+        self.assertIsNone(by_name['Ramen']['excitement'])
+        self.assertEqual(
+            by_name['Gyoza']['excitement_url'],
+            reverse('content:api_restaurant_dish_excitement', args=[dish.pk]),
+        )
+        self.assertEqual(by_name['Gyoza']['notes_url'], reverse('content:api_restaurant_dish_notes', args=[dish.pk]))
+
     def test_recommended_true_when_reference_matches_source_detail(self):
         ig_url = 'https://www.instagram.com/p/abc123/'
         dish = RestaurantDish.objects.create(restaurant=self.restaurant, dish_name='Ramen', status=RestaurantDish.STATUS_WISHLIST)

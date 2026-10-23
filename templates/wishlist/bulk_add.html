@@ -471,7 +471,9 @@
           '<div>' +
           '<span class="small">' + escHtml(d.name) + '</span> ' +
           '<span class="badge bg-secondary-subtle text-secondary-emphasis">' + (STATUS_LABELS[d.status] || d.status) + '</span>' +
-          (d.notes ? '<div class="text-muted small">' + escHtml(d.notes) + '</div>' : '') +
+          (d.status === 'wishlist'
+            ? '<div class="wb-existing-note"></div><div class="wb-existing-excitement"></div>'
+            : (d.notes ? '<div class="text-muted small">' + escHtml(d.notes) + '</div>' : '')) +
           '</div>' +
           '<button type="button" class="btn btn-sm ' + (d.recommended ? 'btn-warning' : 'btn-outline-secondary') + ' wb-toggle-dish-ref-btn" title="Mark/unmark as recommended by this post">' +
           '<i class="bi ' + (d.recommended ? 'bi-star-fill' : 'bi-star') + '"></i>' +
@@ -480,6 +482,14 @@
       }).join('') +
       '</div>';
     container.style.display = '';
+
+    dishes.forEach(function (d) {
+      var row = container.querySelector('.wb-existing-dish[data-dish-id="' + d.id + '"]');
+      var noteSlot = row.querySelector('.wb-existing-note');
+      if (noteSlot) noteSlot.appendChild(editableNote(d.notes_url, d.notes));
+      var excitementSlot = row.querySelector('.wb-existing-excitement');
+      if (excitementSlot) excitementSlot.appendChild(savedExcitementPicker(d.excitement_url, d.excitement));
+    });
 
     container.querySelectorAll('.wb-toggle-dish-ref-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -504,6 +514,78 @@
         });
       });
     });
+  }
+
+  // Click-to-edit note on a saved dish; Save persists via the dish's notes API.
+  function editableNote(url, notes) {
+    var el = document.createElement('div');
+    el.className = 'small';
+
+    function showText() {
+      el.innerHTML = (notes ? '<span class="text-muted" style="white-space:pre-wrap;">' + escHtml(notes) + '</span> ' : '') +
+        '<button type="button" class="btn btn-link btn-sm p-0 align-baseline wb-edit-note-btn">' +
+        '<i class="bi bi-pencil"></i> ' + (notes ? 'Edit note' : 'Add note') + '</button>';
+      el.querySelector('.wb-edit-note-btn').addEventListener('click', showEditor);
+    }
+
+    function showEditor() {
+      el.innerHTML = '<textarea class="form-control form-control-sm wb-note-input" rows="2" placeholder="Note"></textarea>' +
+        '<div class="mt-1">' +
+        '<button type="button" class="btn btn-primary btn-sm py-0 wb-save-note-btn">Save</button>' +
+        '<button type="button" class="btn btn-link btn-sm py-0 wb-cancel-note-btn">Cancel</button>' +
+        '<span class="text-danger ms-1 wb-note-error"></span>' +
+        '</div>';
+      var input = el.querySelector('.wb-note-input');
+      var saveBtn = el.querySelector('.wb-save-note-btn');
+      input.value = notes;
+      input.focus();
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') showText();
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveBtn.click();
+      });
+      el.querySelector('.wb-cancel-note-btn').addEventListener('click', showText);
+      saveBtn.addEventListener('click', function () {
+        saveBtn.disabled = true;
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
+          body: JSON.stringify({ notes: input.value }),
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data.success) throw new Error(data.error);
+          notes = data.dish.notes;
+          showText();
+        })
+        .catch(function () {
+          saveBtn.disabled = false;
+          el.querySelector('.wb-note-error').textContent = "Couldn't save note.";
+        });
+      });
+    }
+
+    notes = notes || '';
+    showText();
+    return el;
+  }
+
+  // Flame picker in saved-dish mode: without the hidden input, dish_excitement.js
+  // persists each click straight to the dish's excitement API.
+  function savedExcitementPicker(url, value) {
+    var wrapper = document.createElement('div');
+    wrapper.innerHTML = excitementPickerHtml();
+    var picker = wrapper.firstElementChild;
+    var rating = picker.querySelector('.excitement-rating');
+    rating.querySelector('.excitement-value').remove();
+    rating.dataset.url = url;
+    rating.dataset.value = value || '';
+    var flames = rating.querySelectorAll('.excitement-flame');
+    rating.title = value ? 'Excitement: ' + value + '/' + flames.length + ' (click the same flame to clear)' : 'Rate your excitement';
+    flames.forEach(function (flame) {
+      var lit = value && parseInt(flame.dataset.level, 10) <= value;
+      flame.querySelector('i').className = lit ? 'bi bi-fire text-danger' : 'bi bi-fire text-body-tertiary opacity-50';
+    });
+    return picker;
   }
 
   // ── Google Places (per-block) ──────────────────────────────────────────────

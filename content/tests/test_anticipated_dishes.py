@@ -482,3 +482,41 @@ class ExcitementStatusFilterTest(TestCase):
     def test_switching_to_tried_drops_excitement_filter(self):
         response = self.get(dish_kind='anticipated', excitement_status='unrated', search='bao')
         self.assertEqual(response.context['tried_url'], '?search=bao')
+
+
+class RestaurantDishNotesApiViewTest(TestCase):
+    def setUp(self):
+        self.staff = User.objects.create_user('staff', password='pw', is_staff=True)
+        self.restaurant = Restaurant.objects.create(name='Noodle House')
+        self.dish = RestaurantDish.objects.create(restaurant=self.restaurant, dish_name='Tonkotsu Ramen', notes='old')
+        self.client = Client()
+        self.client.login(username='staff', password='pw')
+        self.url = reverse('content:api_restaurant_dish_notes', args=[self.dish.pk])
+
+    def post(self, body, client=None):
+        return (client or self.client).post(self.url, data=json.dumps(body), content_type='application/json')
+
+    def test_sets_and_clears_notes(self):
+        response = self.post({'notes': '  Get extra chashu  '})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content)['dish']['notes'], 'Get extra chashu')
+        self.dish.refresh_from_db()
+        self.assertEqual(self.dish.notes, 'Get extra chashu')
+
+        self.assertEqual(self.post({'notes': ''}).status_code, 200)
+        self.dish.refresh_from_db()
+        self.assertEqual(self.dish.notes, '')
+
+    def test_rejects_missing_or_non_string(self):
+        for bad in [{}, {'notes': None}, {'notes': 5}]:
+            self.assertEqual(self.post(bad).status_code, 400, bad)
+        self.dish.refresh_from_db()
+        self.assertEqual(self.dish.notes, 'old')
+
+    def test_non_staff_cannot_set(self):
+        User.objects.create_user('user', password='pw')
+        client = Client()
+        client.login(username='user', password='pw')
+        self.assertNotEqual(self.post({'notes': 'x'}, client=client).status_code, 200)
+        self.dish.refresh_from_db()
+        self.assertEqual(self.dish.notes, 'old')
