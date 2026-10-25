@@ -636,3 +636,124 @@ class RestaurantChainListViewTest(TestCase):
         make_restaurant(name='Solo Spot')
         response = self.client.get(self.url)
         self.assertNotContains(response, 'Chain')
+
+
+class RestaurantListCityFilterTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('citizen', password='pw')
+        self.client = Client()
+        self.client.login(username='citizen', password='pw')
+        self.url = reverse('content:restaurant_list')
+
+    def names(self, params):
+        return sorted(r.name for r in self.client.get(self.url, params).context['restaurants'])
+
+    def test_filters_to_city(self):
+        make_restaurant(name='Ramen House', city='Toronto')
+        make_restaurant(name='Pizza Place', city='Vancouver')
+        self.assertEqual(self.names({'city': 'Toronto'}), ['Ramen House'])
+
+    def test_ignores_accents_case_and_whitespace(self):
+        make_restaurant(name='Bagel Shop', city='Montréal')
+        make_restaurant(name='Smoked Meat', city='montreal ')
+        make_restaurant(name='Pizza Place', city='Vancouver')
+        self.assertEqual(self.names({'city': 'MONTREAL'}), ['Bagel Shop', 'Smoked Meat'])
+        self.assertEqual(self.names({'city': 'Montréal'}), ['Bagel Shop', 'Smoked Meat'])
+
+    def test_partial_city_does_not_match(self):
+        make_restaurant(name='Ramen House', city='Toronto')
+        self.assertEqual(self.names({'city': 'Tor'}), [])
+
+    def test_empty_city_returns_all(self):
+        make_restaurant(name='Ramen House', city='Toronto')
+        make_restaurant(name='Pizza Place', city='Vancouver')
+        self.assertEqual(self.names({'city': ''}), ['Pizza Place', 'Ramen House'])
+
+    def test_combines_with_visited_and_search(self):
+        make_restaurant(name='Ramen House', city='Toronto', visited=True)
+        make_restaurant(name='Ramen Bar', city='Toronto', visited=False)
+        make_restaurant(name='Sushi Spot', city='Toronto', visited=True)
+        make_restaurant(name='Ramen Stall', city='Vancouver', visited=True)
+        self.assertEqual(self.names({'city': 'Toronto', 'visited': '1'}), ['Ramen House', 'Sushi Spot'])
+        self.assertEqual(self.names({'city': 'Toronto', 'q': 'ramen'}), ['Ramen Bar', 'Ramen House'])
+
+    def test_city_options_collapse_variants_and_skip_blank(self):
+        make_restaurant(name='A', city='Toronto')
+        make_restaurant(name='B', city='toronto ')
+        make_restaurant(name='C', city='Montréal')
+        make_restaurant(name='D', city='')
+        options = self.client.get(self.url).context['city_options']
+        self.assertEqual([(o['key'], o['count']) for o in options], [('montreal', 1), ('toronto', 2)])
+
+    def test_city_options_respect_visited_tab(self):
+        make_restaurant(name='A', city='Toronto', visited=True)
+        make_restaurant(name='B', city='Vancouver', visited=False)
+        options = self.client.get(self.url, {'visited': '1'}).context['city_options']
+        self.assertEqual([o['label'] for o in options], ['Toronto'])
+
+    def test_selected_option_matches_unaccented_param(self):
+        make_restaurant(name='Bagel Shop', city='Montréal')
+        make_restaurant(name='Pizza Place', city='Vancouver')
+        response = self.client.get(self.url, {'city': 'montreal'})
+        self.assertEqual(response.context['city_filter'], 'montreal')
+        selected = [o['label'] for o in response.context['city_options'] if o['selected']]
+        self.assertEqual(selected, ['Montréal'])
+
+    def test_map_respects_city(self):
+        make_restaurant(name='Ramen House', city='Toronto', latitude=43.6, longitude=-79.4)
+        make_restaurant(name='Pizza Place', city='Vancouver', latitude=49.2, longitude=-123.1)
+        map_names = [r['name'] for r in self.client.get(self.url, {'city': 'Toronto'}).context['map_restaurants']]
+        self.assertEqual(map_names, ['Ramen House'])
+
+    def test_links_keep_city(self):
+        make_restaurant(name='Ramen House', city='Toronto')
+        response = self.client.get(self.url, {'city': 'Toronto', 'sort': 'name'})
+        self.assertContains(response, '?visited=1&city=Toronto&amp;sort=name')
+        self.assertContains(response, '?sort=excitement_max&city=Toronto')
+
+    def test_empty_state_names_city(self):
+        make_restaurant(name='Ramen House', city='Toronto')
+        self.assertContains(self.client.get(self.url, {'city': 'Ottawa'}), 'No restaurants in Ottawa')
+
+
+class RestaurantListCountryFilterTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('traveller', password='pw')
+        self.client = Client()
+        self.client.login(username='traveller', password='pw')
+        self.url = reverse('content:restaurant_list')
+        make_restaurant(name='Ramen House', city='Toronto', country='Canada')
+        make_restaurant(name='Bagel Shop', city='Montréal', country='canada ')
+        make_restaurant(name='Taco Stand', city='Mexico City', country='México')
+
+    def names(self, params):
+        return sorted(r.name for r in self.client.get(self.url, params).context['restaurants'])
+
+    def test_filters_to_country_ignoring_case_and_whitespace(self):
+        self.assertEqual(self.names({'country': 'CANADA'}), ['Bagel Shop', 'Ramen House'])
+
+    def test_country_ignores_accents(self):
+        self.assertEqual(self.names({'country': 'mexico'}), ['Taco Stand'])
+
+    def test_combines_with_city(self):
+        self.assertEqual(self.names({'country': 'Canada', 'city': 'Toronto'}), ['Ramen House'])
+        self.assertEqual(self.names({'country': 'Mexico', 'city': 'Toronto'}), [])
+
+    def test_city_options_narrow_to_country(self):
+        options = self.client.get(self.url, {'country': 'Canada'}).context['city_options']
+        self.assertEqual([o['label'] for o in options], ['Montréal', 'Toronto'])
+
+    def test_country_options_ignore_selected_city(self):
+        response = self.client.get(self.url, {'country': 'Canada', 'city': 'Toronto'})
+        options = response.context['country_options']
+        self.assertEqual([(o['key'], o['count']) for o in options], [('canada', 2), ('mexico', 1)])
+        self.assertEqual([o['key'] for o in options if o['selected']], ['canada'])
+
+    def test_map_respects_country(self):
+        Restaurant.objects.update(latitude=1.0, longitude=1.0)
+        map_names = [r['name'] for r in self.client.get(self.url, {'country': 'Mexico'}).context['map_restaurants']]
+        self.assertEqual(map_names, ['Taco Stand'])
+
+    def test_empty_state_names_location(self):
+        response = self.client.get(self.url, {'country': 'Canada', 'city': 'Ottawa'})
+        self.assertContains(response, 'No restaurants in Ottawa, Canada')
