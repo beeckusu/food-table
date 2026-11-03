@@ -47,6 +47,7 @@ from .global_search import GlobalSearchView
 from .review_ai_rewrite_api import ReviewAIRewriteApiView
 from .encyclopedia_ai_prefill_api import EncyclopediaAIPrefillApiView
 from .encyclopedia_edit_api import EncyclopediaEditApiView
+from .encyclopedia_merge_api import EncyclopediaMergeApiView
 from .wishlist_bulk import WishlistBulkCreateApiView
 from .wishlist_bulk_page import WishlistBulkPageView
 from .instagram_preview_api import InstagramPreviewApiView
@@ -103,6 +104,7 @@ __all__ = [
     'ReviewAIRewriteApiView',
     'EncyclopediaAIPrefillApiView',
     'EncyclopediaEditApiView',
+    'EncyclopediaMergeApiView',
     'WishlistBulkCreateApiView',
     'WishlistBulkPageView',
     'InstagramPreviewApiView',

@@ -97,6 +97,12 @@ document.addEventListener('DOMContentLoaded', function() {
     };
     let activeMode = dishLinkMode;
 
+    // Modes can opt out of offering "Create New Entry" (e.g. merging, where the
+    // target must be an existing entry).
+    function showCreateButton() {
+        showCreateFormBtn.style.display = activeMode.allowCreate === false ? 'none' : 'inline-block';
+    }
+
     function setActiveMode(mode) {
         activeMode = mode;
         modalTitleEl.textContent = mode.title;
@@ -113,7 +119,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 currentDishNameEl.textContent = currentDishName;
                 searchInput.value = '';
                 selectedIndex = -1;
-                showCreateFormBtn.style.display = 'inline-block';
+                showCreateButton();
                 modal.show();
                 // Load suggestions based on dish name
                 loadSuggestions(currentDishName);
@@ -208,7 +214,7 @@ document.addEventListener('DOMContentLoaded', function() {
             searchResults.innerHTML = '';
             searchStatus.style.display = 'block';
             searchStatus.innerHTML = '<em>Type at least 2 characters to search</em>';
-            showCreateFormBtn.style.display = 'inline-block';
+            showCreateButton();
             return;
         }
 
@@ -316,12 +322,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     searchResults.innerHTML = '';
                     searchStatus.style.display = 'block';
                     searchStatus.innerHTML = '<em>No results found</em>';
-                    showCreateFormBtn.style.display = 'inline-block';
+                    showCreateButton();
                     return;
                 }
 
                 // Keep create button visible even with results
-                showCreateFormBtn.style.display = 'inline-block';
+                showCreateButton();
 
                 selectedIndex = -1;
                 searchResults.innerHTML = results.map(entry => `
@@ -706,7 +712,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 namePrefill: () => '',
                 filterResults: config.filterResults || (results => results),
                 onResultSelected: config.onResultSelected,
-                onEntryCreated: config.onEntryCreated
+                onEntryCreated: config.onEntryCreated,
+                allowCreate: config.allowCreate !== false
             });
 
             currentDishId = null;
@@ -714,7 +721,7 @@ document.addEventListener('DOMContentLoaded', function() {
             currentDishNameEl.textContent = config.nameForDisplay || '';
             selectedIndex = -1;
             resetToSearchView();
-            showCreateFormBtn.style.display = 'inline-block';
+            showCreateButton();
             searchInput.value = '';
             searchResults.innerHTML = '';
             searchStatus.style.display = 'block';

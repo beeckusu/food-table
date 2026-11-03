@@ -20,6 +20,7 @@
 <script src="{% static 'js/encyclopedia_similar_dishes.js' %}"></script>
 <script src="{% static 'js/encyclopedia_link.js' %}"></script>
 <script src="{% static 'js/encyclopedia_parent.js' %}"></script>
+<script src="{% static 'js/encyclopedia_merge.js' %}"></script>
 <script src="{% static 'js/encyclopedia_edit.js' %}" defer></script>
 {% endif %}
 {% endblock %}
@@ -49,11 +50,17 @@
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h1 class="mb-0">{{ entry.name }}</h1>
             {% if user.is_staff %}
-            <button type="button" class="btn btn-outline-secondary btn-sm"
-                    data-bs-toggle="modal" data-bs-target="#encyclopediaEditModal"
-                    aria-label="Edit encyclopedia entry">
-                <i class="bi bi-pencil-square"></i> Edit
-            </button>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm"
+                        data-bs-toggle="modal" data-bs-target="#encyclopediaEditModal"
+                        aria-label="Edit encyclopedia entry">
+                    <i class="bi bi-pencil-square"></i> Edit
+                </button>
+                <button type="button" class="btn btn-outline-danger btn-sm" id="mergeEntryBtn"
+                        title="Merge this duplicate into another entry">
+                    <i class="bi bi-intersect"></i> Merge into…
+                </button>
+            </div>
             {% endif %}
         </div>
         <div class="mb-3" id="entryClassificationBadges">
@@ -416,6 +423,7 @@
      data-entry-name="{{ entry.name }}"
      data-entry-slug="{{ entry.slug }}"
      data-set-parent-url="{% url 'content:api_encyclopedia_set_parent' entry.id %}"
+     data-merge-url="{% url 'content:api_encyclopedia_merge' entry.id %}"
      data-search-url="{% url 'content:api_encyclopedia_search' %}"
      style="display: none;">
 </div>
