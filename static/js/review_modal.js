@@ -1041,9 +1041,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (dish.images && dish.images.length > 0) {
                     summaryHtml += '<div class="col-md-3 mb-2 mb-md-0">';
                     summaryHtml += '<div class="d-flex flex-wrap gap-1">';
-                    dish.images.forEach(img => {
+                    dish.images.forEach((img, imgIdx) => {
                         const src = typeof img === 'string' ? img : img.src;
-                        summaryHtml += `<img src="${src}" alt="${dish.name}" class="dish-summary-image" style="max-height: 80px; width: 80px;">`;
+                        summaryHtml += `<img src="${src}" alt="${dish.name}" class="dish-summary-image" data-dish-index="${index}" data-image-index="${imgIdx}" title="Click to enlarge" style="max-height: 80px; width: 80px; cursor: zoom-in;">`;
                     });
                     summaryHtml += '</div></div>';
                     summaryHtml += '<div class="col-md-9">';
@@ -1071,6 +1071,14 @@ document.addEventListener('DOMContentLoaded', function() {
         summaryHtml += '</div></div>';
 
         summaryDiv.innerHTML = summaryHtml;
+
+        // Click a dish photo to enlarge it
+        summaryDiv.querySelectorAll('.dish-summary-image').forEach(imgEl => {
+            imgEl.addEventListener('click', function() {
+                const dish = formData.dishes[parseInt(this.dataset.dishIndex)];
+                openPreviewLightbox(dish.images, parseInt(this.dataset.imageIndex));
+            });
+        });
 
         // Add event listeners to edit buttons
         document.querySelectorAll('.edit-section-btn').forEach(btn => {
@@ -1739,7 +1747,11 @@ document.addEventListener('DOMContentLoaded', function() {
             const img = document.createElement('img');
             img.src = src;
             img.className = 'img-thumbnail';
-            img.style.cssText = 'width: 80px; height: 80px; object-fit: cover;';
+            img.style.cssText = 'width: 80px; height: 80px; object-fit: cover; cursor: zoom-in;';
+            img.title = 'Click to enlarge';
+            img.addEventListener('click', function() {
+                openPreviewLightbox(images, idx);
+            });
 
             const removeBtn = document.createElement('button');
             removeBtn.type = 'button';
@@ -1754,6 +1766,14 @@ document.addEventListener('DOMContentLoaded', function() {
             wrapper.appendChild(removeBtn);
             container.appendChild(wrapper);
         });
+    }
+
+    // Opens the shared lightbox (components/lightbox_modal.html) over a list of
+    // {id, src} objects or data-URL strings, starting at startIndex.
+    function openPreviewLightbox(images, startIndex) {
+        if (typeof window.openImageLightbox !== 'function') return;
+        const gallery = images.map(item => ({ url: typeof item === 'string' ? item : item.src, caption: '' }));
+        window.openImageLightbox(gallery, startIndex);
     }
 
     function renderReviewImagePreviews() {

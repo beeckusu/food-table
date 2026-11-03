@@ -1,4 +1,8 @@
 <!-- Lightbox Modal -->
+<style>
+    #imageLightboxModal.lightbox-stacked { z-index: 1070; }
+    .modal-backdrop.lightbox-stacked-backdrop { z-index: 1065; }
+</style>
 <div class="modal fade" id="imageLightboxModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl">
         <div class="modal-content bg-dark border-0">
@@ -48,30 +52,51 @@
         nextBtn.style.display = gallery.length > 1 ? '' : 'none';
     }
 
-    document.querySelectorAll('.lightbox-trigger').forEach(function (el) {
-        el.addEventListener('click', function () {
-            // Card mode: full gallery embedded as JSON
-            if (el.dataset.lightboxGallery) {
-                try {
-                    gallery = JSON.parse(el.dataset.lightboxGallery);
-                } catch (e) {
-                    gallery = [{ url: el.dataset.lightboxSrc, caption: el.dataset.lightboxCaption || '' }];
-                }
-                // Start at the clicked image
-                const clickedUrl = el.dataset.lightboxSrc;
-                const startIndex = gallery.findIndex(function (item) { return item.url === clickedUrl; });
-                show(startIndex >= 0 ? startIndex : 0);
-            } else {
-                // Detail mode: gather siblings with same data-lightbox-set
-                const set = el.dataset.lightboxSet;
-                gallery = Array.from(document.querySelectorAll(`.lightbox-trigger[data-lightbox-set="${set}"]`))
-                    .map(function (item) { return { url: item.dataset.lightboxSrc, caption: item.dataset.lightboxCaption || '' }; });
-                const clickedUrl = el.dataset.lightboxSrc;
-                const startIndex = gallery.findIndex(function (item) { return item.url === clickedUrl; });
-                show(startIndex >= 0 ? startIndex : 0);
+    function open(items, startIndex) {
+        gallery = items;
+        show(startIndex >= 0 ? startIndex : 0);
+        bootstrap.Modal.getOrCreateInstance(modal).show();
+    }
+
+    // Programmatic entry point, e.g. for unsaved upload previews in the review modal.
+    // items: [{url|src, caption}], startIndex: index of the image to show first.
+    window.openImageLightbox = open;
+
+    // Delegated so triggers rendered after page load also work
+    document.addEventListener('click', function (e) {
+        const el = e.target.closest('.lightbox-trigger');
+        if (!el) return;
+        const clickedUrl = el.dataset.lightboxSrc;
+        let items;
+        // Card mode: full gallery embedded as JSON
+        if (el.dataset.lightboxGallery) {
+            try {
+                items = JSON.parse(el.dataset.lightboxGallery);
+            } catch (err) {
+                items = [{ url: clickedUrl, caption: el.dataset.lightboxCaption || '' }];
             }
-            new bootstrap.Modal(modal).show();
-        });
+        } else {
+            // Detail mode: gather siblings with same data-lightbox-set
+            const set = el.dataset.lightboxSet;
+            items = Array.from(document.querySelectorAll(`.lightbox-trigger[data-lightbox-set="${set}"]`))
+                .map(function (item) { return { url: item.dataset.lightboxSrc, caption: item.dataset.lightboxCaption || '' }; });
+        }
+        open(items, items.findIndex(function (item) { return item.url === clickedUrl; }));
+    });
+
+    // Stack above another open modal (e.g. the review modal)
+    modal.addEventListener('show.bs.modal', function () {
+        modal.classList.toggle('lightbox-stacked', !!document.querySelector('.modal.show:not(#imageLightboxModal)'));
+    });
+    modal.addEventListener('shown.bs.modal', function () {
+        if (modal.classList.contains('lightbox-stacked')) {
+            const backdrops = document.querySelectorAll('.modal-backdrop');
+            backdrops[backdrops.length - 1].classList.add('lightbox-stacked-backdrop');
+        }
+    });
+    modal.addEventListener('hidden.bs.modal', function () {
+        // Bootstrap drops body.modal-open on hide; restore it if the underlying modal is still open
+        if (document.querySelector('.modal.show')) document.body.classList.add('modal-open');
     });
 
     prevBtn.addEventListener('click', function () { show(currentIndex - 1); });
