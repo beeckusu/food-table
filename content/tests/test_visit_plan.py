@@ -1,11 +1,11 @@
 import json
-from datetime import date
+from datetime import date, time
 
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from content.models import Restaurant, VisitPlan, VisitPlanStop
+from content.models import MenuItem, Restaurant, RestaurantDish, Review, ReviewDish, VisitPlan, VisitPlanStop
 from content.views.visit_plan import directions_url
 
 
@@ -31,6 +31,12 @@ class VisitPlanTestBase(TestCase):
 
     def _post_json(self, url, payload, client=None):
         return (client or self.client).post(url, data=json.dumps(payload), content_type='application/json')
+
+    def _review(self, restaurant, rating, **kwargs):
+        return Review.objects.create(
+            restaurant=restaurant, visit_date=date(2026, 1, 1), entry_time=time(19, 0),
+            party_size=2, rating=rating, created_by=self.staff, **kwargs,
+        )
 
     def _plan(self, owner=None, restaurants=()):
         plan = VisitPlan.objects.create(name='Crawl', created_by=owner or self.owner)
@@ -184,6 +190,105 @@ class VisitPlanPagesTest(VisitPlanTestBase):
     def test_navbar_links_to_plans(self):
         resp = self.client.get(reverse('content:visit_plan_list'))
         self.assertContains(resp, f'href="{reverse("content:visit_plan_list")}"')
+
+
+class PlannerRatingsTest(VisitPlanTestBase):
+    def _planner_place(self, restaurant, client=None):
+        resp = (client or self.client).get(reverse('content:visit_plan_create'))
+        return next(r for r in resp.context['planner_restaurants'] if r['id'] == restaurant.pk)
+
+    def test_best_and_average_rating(self):
+        self._review(self.a, 92)
+        self._review(self.a, 71)
+        self._review(self.a, 80)
+        # Several anticipated dishes join extra rows; the average must not be skewed by them
+        for name in ('Dumplings', 'Noodles', 'Buns'):
+            RestaurantDish.objects.create(restaurant=self.a, dish_name=name, excitement=7)
+        place = self._planner_place(self.a)
+        self.assertEqual(place['best_rating'], 92)
+        self.assertEqual(place['avg_rating'], 81)
+        self.assertEqual(place['review_count'], 3)
+        self.assertEqual(place['max_excitement'], 7)
+
+    def test_anticipation_counts_only_wishlist_dishes(self):
+        RestaurantDish.objects.create(restaurant=self.a, dish_name='Dumplings', excitement=9)
+        RestaurantDish.objects.create(restaurant=self.a, dish_name='Noodles', excitement=6)
+        RestaurantDish.objects.create(restaurant=self.a, dish_name='Buns')
+        RestaurantDish.objects.create(
+            restaurant=self.a, dish_name='Soup', excitement=10, status=RestaurantDish.STATUS_HAD,
+        )
+        self._review(self.a, 85)
+        self._review(self.a, 75)
+        place = self._planner_place(self.a)
+        self.assertEqual(place['max_excitement'], 9)
+        self.assertEqual(place['avg_excitement'], 7.5)
+        self.assertEqual(place['anticipated_count'], 3)
+        self.assertEqual(place['avg_rating'], 80)
+
+    def test_unreviewed_place_has_no_rating(self):
+        place = self._planner_place(self.b)
+        self.assertIsNone(place['best_rating'])
+        self.assertIsNone(place['avg_rating'])
+        self.assertEqual(place['review_count'], 0)
+
+    def test_private_reviews_ignored(self):
+        self._review(self.a, 95, is_private=True)
+        self._review(self.a, 70)
+        place = self._planner_place(self.a)
+        self.assertEqual((place['best_rating'], place['review_count']), (70, 1))
+
+    def test_drafts_only_count_for_staff(self):
+        self._review(self.a, 95, is_draft=True)
+        self._review(self.a, 70)
+        self.assertEqual(self._planner_place(self.a)['best_rating'], 70)
+        staff_client = Client()
+        staff_client.login(username='staff', password='pw')
+        place = self._planner_place(self.a, client=staff_client)
+        self.assertEqual((place['best_rating'], place['review_count']), (95, 2))
+
+
+class PlannerPlaceDishesApiTest(VisitPlanTestBase):
+    def _dishes(self, restaurant, client=None):
+        resp = (client or self.client).get(reverse('content:api_visit_plan_place_dishes', args=[restaurant.pk]))
+        self.assertEqual(resp.status_code, 200)
+        return resp.json()
+
+    def _rate(self, review, dish_name, rating):
+        item, _ = MenuItem.objects.get_or_create(
+            restaurant=review.restaurant, name_key=dish_name.lower(), defaults={'name': dish_name},
+        )
+        ReviewDish.objects.create(review=review, menu_item=item, dish_rating=rating)
+
+    def test_want_sorted_by_anticipation(self):
+        RestaurantDish.objects.create(restaurant=self.a, dish_name='Buns')
+        RestaurantDish.objects.create(restaurant=self.a, dish_name='Dumplings', excitement=9)
+        RestaurantDish.objects.create(restaurant=self.a, dish_name='Noodles', excitement=6)
+        want = self._dishes(self.a)['want']
+        self.assertEqual([(d['name'], d['excitement']) for d in want],
+                         [('Dumplings', 9), ('Noodles', 6), ('Buns', None)])
+
+    def test_had_combines_review_ratings_and_unreviewed_dishes(self):
+        first = self._review(self.a, 80)
+        second = self._review(self.a, 90)
+        self._rate(first, 'Soup Dumplings', 84)
+        self._rate(second, 'Soup Dumplings', 94)
+        self._rate(second, 'Scallion Pancake', 70)
+        # Ticked off as had without a review, plus a duplicate of a reviewed dish
+        RestaurantDish.objects.create(restaurant=self.a, dish_name='Tea Eggs', status=RestaurantDish.STATUS_HAD)
+        RestaurantDish.objects.create(restaurant=self.a, dish_name='soup dumplings', status=RestaurantDish.STATUS_HAD)
+        had = self._dishes(self.a)['had']
+        self.assertEqual(
+            [(d['name'], d['best_rating'], d['avg_rating'], d['times']) for d in had],
+            [('Soup Dumplings', 94, 89, 2), ('Scallion Pancake', 70, 70, 1), ('Tea Eggs', None, None, 0)],
+        )
+
+    def test_private_review_dish_ratings_hidden(self):
+        self._rate(self._review(self.a, 99, is_private=True), 'Secret Dish', 99)
+        self.assertEqual(self._dishes(self.a)['had'], [])
+
+    def test_requires_login(self):
+        resp = Client().get(reverse('content:api_visit_plan_place_dishes', args=[self.a.pk]))
+        self.assertEqual(resp.status_code, 302)
 
 
 class DirectionsUrlTest(TestCase):

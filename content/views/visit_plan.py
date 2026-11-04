@@ -4,14 +4,15 @@ from urllib.parse import urlencode
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
-from django.db.models import Count, Max, Q
+from django.db.models import Avg, Count, IntegerField, Max, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
 from django.views.generic import DetailView, ListView
 
-from content.models import Restaurant, RestaurantDish, VisitPlan, VisitPlanStop
+from content.models import Restaurant, RestaurantDish, Review, ReviewDish, VisitPlan, VisitPlanStop
 
 # Google Maps directions URLs accept at most 9 waypoints between origin and destination
 MAX_DIRECTIONS_STOPS = 11
@@ -29,8 +30,43 @@ def _restaurant_payload(restaurant):
         'visited': restaurant.visited,
         'is_pop_up': restaurant.is_pop_up,
         'max_excitement': getattr(restaurant, 'max_excitement', None),
+        'avg_excitement': _round_or_none(getattr(restaurant, 'avg_excitement', None), 1),
+        'anticipated_count': getattr(restaurant, 'anticipated_count', 0),
+        'best_rating': getattr(restaurant, 'best_rating', None),
+        'avg_rating': _round_or_none(getattr(restaurant, 'avg_rating', None)),
+        'review_count': getattr(restaurant, 'review_count', 0),
         'url': reverse('content:restaurant_detail', args=[restaurant.pk]),
     }
+
+
+def _round_or_none(value, digits=None):
+    return round(value, digits) if value is not None else None
+
+
+def _visible_reviews(user):
+    """Reviews the user may see: never private ones, and drafts only for staff."""
+    reviews = Review.objects.filter(is_private=False)
+    if not user.is_staff:
+        reviews = reviews.exclude(is_draft=True)
+    return reviews
+
+
+def _with_review_ratings(restaurants, user):
+    """Annotate best/average review rating and review count from reviews the user may see.
+
+    Subqueries rather than joined aggregates, so other annotations that join
+    dishes don't multiply the review rows and skew the average.
+    """
+    per_restaurant = _visible_reviews(user).filter(restaurant=OuterRef('pk')).order_by().values('restaurant')
+
+    def aggregate(expr):
+        return Subquery(per_restaurant.annotate(v=expr).values('v')[:1])
+
+    return restaurants.annotate(
+        best_rating=aggregate(Max('rating')),
+        avg_rating=aggregate(Avg('rating')),
+        review_count=Coalesce(aggregate(Count('pk')), 0, output_field=IntegerField()),
+    )
 
 
 def _stop_payloads(plan):
@@ -115,8 +151,13 @@ class VisitPlanPlannerView(LoginRequiredMixin, View):
                 return HttpResponseForbidden()
 
         anticipated = Q(dishes__status=RestaurantDish.STATUS_WISHLIST)
-        restaurants = Restaurant.objects.annotate(
-            max_excitement=Max('dishes__excitement', filter=anticipated),
+        restaurants = _with_review_ratings(
+            Restaurant.objects.annotate(
+                max_excitement=Max('dishes__excitement', filter=anticipated),
+                avg_excitement=Avg('dishes__excitement', filter=anticipated),
+                anticipated_count=Count('dishes', filter=anticipated),
+            ),
+            request.user,
         ).order_by('name')
 
         initial = {
@@ -130,6 +171,7 @@ class VisitPlanPlannerView(LoginRequiredMixin, View):
         }
         return render(request, self.template_name, {
             'plan': plan,
+            'dishes_url_template': reverse('content:api_visit_plan_place_dishes', args=[0]),
             'planner_restaurants': [_restaurant_payload(r) for r in restaurants],
             'planner_initial': initial,
             'save_url': (
@@ -137,6 +179,45 @@ class VisitPlanPlannerView(LoginRequiredMixin, View):
                 else reverse('content:api_visit_plan_create')
             ),
         })
+
+
+class VisitPlanPlaceDishesApiView(LoginRequiredMixin, View):
+    """Dishes to want and dishes had at a place, for the planner's map popover."""
+
+    def get(self, request, pk):
+        restaurant = get_object_or_404(Restaurant, pk=pk)
+
+        want = [
+            {'name': d.dish_name, 'excitement': d.excitement, 'notes': d.notes}
+            for d in restaurant.dishes.filter(status=RestaurantDish.STATUS_WISHLIST)
+        ]
+        want.sort(key=lambda d: (-(d['excitement'] or 0), d['name'].lower()))
+
+        # Had dishes come from reviews (with ratings), plus dishes ticked off without a review
+        rated = (
+            ReviewDish.objects
+            .filter(review__in=_visible_reviews(request.user).filter(restaurant=restaurant))
+            .values('menu_item__name', 'menu_item__name_key')
+            .annotate(best=Max('dish_rating'), avg=Avg('dish_rating'), times=Count('pk'))
+        )
+        had = {
+            row['menu_item__name_key']: {
+                'name': row['menu_item__name'],
+                'best_rating': row['best'],
+                'avg_rating': _round_or_none(row['avg']),
+                'times': row['times'],
+            }
+            for row in rated
+        }
+        for dish in restaurant.dishes.filter(status=RestaurantDish.STATUS_HAD):
+            had.setdefault(dish.dish_name.strip().lower(), {
+                'name': dish.dish_name, 'best_rating': None, 'avg_rating': None, 'times': 0,
+            })
+        had = sorted(had.values(), key=lambda d: (
+            d['best_rating'] is None, -(d['best_rating'] or 0), d['name'].lower(),
+        ))
+
+        return JsonResponse({'want': want, 'had': had})
 
 
 def _parse_plan_payload(body):

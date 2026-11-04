@@ -45,6 +45,7 @@ urlpatterns = [
     # API endpoints
     path('api/plans/', views.VisitPlanCreateApiView.as_view(), name='api_visit_plan_create'),
     path('api/plans/<int:pk>/', views.VisitPlanUpdateApiView.as_view(), name='api_visit_plan_update'),
+    path('api/plans/places/<int:pk>/dishes/', views.VisitPlanPlaceDishesApiView.as_view(), name='api_visit_plan_place_dishes'),
     path('api/restaurants/search/', views.RestaurantSearchApiView.as_view(), name='api_restaurant_search'),
     path('api/food-festivals/search/', views.FoodFestivalSearchApiView.as_view(), name='api_food_festival_search'),
     path('api/encyclopedia/search/', views.EncyclopediaSearchApiView.as_view(), name='api_encyclopedia_search'),

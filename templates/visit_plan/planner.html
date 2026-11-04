@@ -6,7 +6,30 @@
 {% block extra_css %}
 <style>
     .planner-pane { height: calc(100vh - 230px); min-height: 520px; }
-    .planner-sidebar { overflow-y: auto; }
+    .pane-scroll { overflow-y: auto; overflow-x: hidden; min-height: 0; }
+    /* Bootstrap 5.3 has no min-width utility; without it flex children won't shrink, so long names can't truncate */
+    .min-w-0 { min-width: 0; }
+    .pane-rail { display: none; }
+    #plan-pane.collapsed .pane-body,
+    #plan-pane.collapsed .pane-title { display: none !important; }
+    @media (min-width: 992px) {
+        .planner-layout { display: flex; gap: 1rem; }
+        /* The slot reserves only the collapsed rail; the expanded pane floats over places and map */
+        .plan-slot { position: relative; width: 44px; flex-shrink: 0; }
+        #plan-pane {
+            position: absolute; top: 0; left: 0; z-index: 1030; width: 340px;
+            background: var(--bs-body-bg); box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .2);
+        }
+        #plan-pane.collapsed { width: 44px; box-shadow: none; }
+        #plan-pane.collapsed .pane-header { justify-content: center !important; border-bottom: 0 !important; }
+        #plan-pane.collapsed .pane-rail {
+            display: flex; flex-direction: column; align-items: center; gap: .5rem;
+            padding-top: .25rem; cursor: pointer; flex-grow: 1;
+        }
+        .pane-rail-label { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+        #places-pane { width: 320px; flex-shrink: 0; }
+        .map-col { flex: 1; min-width: 0; }
+    }
     .stop-row { cursor: grab; }
     .stop-row.dragging { opacity: .4; }
     .stop-row.drop-target { box-shadow: inset 0 3px 0 #dc3545; }
@@ -16,10 +39,24 @@
         flex-shrink: 0;
     }
     .place-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .legend-stop { width: 14px; height: 14px; font-size: 9px; }
+    .tag-row .form-control-color { width: 2rem; height: calc(1.5em + .5rem + 2px); padding: .15rem; flex-shrink: 0; }
+    .tag-row .tag-value { width: 4.5rem; }
+    .tag-row { border-radius: .25rem; }
+    .tag-row.dragging { opacity: .4; }
+    .tag-row.drop-target { box-shadow: inset 0 3px 0 var(--bs-primary); }
+    .tag-handle { cursor: grab; width: 1rem; flex-shrink: 0; text-align: center; }
+    .tag-row .btn-group .btn { padding: .1rem .35rem; }
     .candidate-row:hover { background: var(--bs-tertiary-bg); }
+    .popover-dishes { max-height: 220px; overflow-y: auto; font-size: .8rem; }
+    .popover-dishes h3 { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: #6c757d; margin: .5rem 0 .2rem; }
+    .popover-dishes li { display: flex; justify-content: space-between; gap: .75rem; padding: 1px 0; }
+    .popover-dishes .dish-score { white-space: nowrap; color: #6c757d; }
     .candidate-row.focused { background: var(--bs-primary-bg-subtle); }
     @media (max-width: 991.98px) {
-        .planner-pane { height: auto; min-height: 0; }
+        .planner-pane { height: auto; min-height: 0; margin-bottom: 1rem; }
+        #plan-pane.collapsed .pane-title { display: inline !important; }
+        #places-pane .pane-scroll { max-height: 60vh; }
         #planner-map-wrap { height: 60vh; }
     }
 </style>
@@ -51,9 +88,20 @@
 
 <div id="save-error" class="alert alert-danger py-2 d-none" role="alert"></div>
 
-<div class="row g-3">
-    <div class="col-lg-4">
-        <div class="planner-pane planner-sidebar border rounded p-3">
+<div class="planner-layout">
+    <div class="plan-slot">
+    <aside id="plan-pane" class="planner-pane border rounded d-flex flex-column" aria-label="Plan details">
+        <div class="pane-header d-flex justify-content-between align-items-center border-bottom px-2 py-1">
+            <span class="pane-title small fw-semibold ps-1">Plan</span>
+            <button type="button" class="btn btn-sm btn-link text-body px-1" id="plan-pane-toggle" aria-expanded="true" aria-controls="plan-pane-body" title="Collapse plan details">
+                <i class="bi bi-layout-sidebar-inset"></i>
+            </button>
+        </div>
+        <div class="pane-rail small text-muted" id="plan-pane-rail" title="Show plan details">
+            <span class="stop-num" id="rail-stop-count">0</span>
+            <span class="pane-rail-label" id="rail-label">Plan details</span>
+        </div>
+        <div class="pane-body pane-scroll flex-grow-1 p-3" id="plan-pane-body">
             <div class="mb-2">
                 <label for="plan-name" class="form-label small fw-semibold mb-1">Plan name <span class="text-danger">*</span></label>
                 <input type="text" id="plan-name" class="form-control" maxlength="255" placeholder="e.g. Saturday dumpling crawl">
@@ -74,39 +122,62 @@
                 <span class="small text-muted" id="stop-distance"></span>
             </div>
             <ul class="list-unstyled mb-1" id="stops-list"></ul>
-            <p class="small text-muted" id="stops-empty">Pick places from the map or the list below. Drag stops to reorder.</p>
+            <p class="small text-muted" id="stops-empty">Pick places from the map or the places list. Drag stops to reorder.</p>
 
             <div class="border-top pt-3 mt-2">
-                <h2 class="h6">Add places</h2>
-                <input type="search" id="candidate-search" class="form-control form-control-sm mb-2" placeholder="Search by name or address...">
-                <div class="d-flex gap-2 mb-2">
-                    <select id="candidate-status" class="form-select form-select-sm" aria-label="Filter by status">
-                        <option value="">All</option>
-                        <option value="wishlist" selected>Want to Go</option>
-                        <option value="visited">Been There</option>
-                    </select>
-                    <select id="candidate-city" class="form-select form-select-sm" aria-label="Filter by city">
-                        <option value="">All cities</option>
-                    </select>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h2 class="h6 mb-0"><i class="bi bi-tags"></i> Tags</h2>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0" id="tag-add"><i class="bi bi-plus-lg"></i> Add tag</button>
                 </div>
-                <div class="d-flex align-items-center gap-2 mb-2">
-                    <label for="candidate-sort" class="small text-muted mb-0 flex-shrink-0">Sort</label>
-                    <select id="candidate-sort" class="form-select form-select-sm" aria-label="Sort places">
-                        <option value="name">A–Z</option>
-                        <option value="excitement">Most exciting dish</option>
-                        <option value="nearby">Nearest to last stop</option>
-                    </select>
+                <div id="tag-list"></div>
+                <p class="small text-muted mb-1" id="tag-empty">Colour places on the map by status, rating, anticipation and more.</p>
+                <div class="d-flex justify-content-between align-items-center gap-2" id="tag-footer">
+                    <div class="form-check form-switch small mb-0">
+                        <input class="form-check-input" type="checkbox" id="tag-only">
+                        <label class="form-check-label" for="tag-only">Only tagged places</label>
+                    </div>
+                    <span class="text-muted" style="font-size:.75em">First match wins</span>
                 </div>
-                <div class="form-check form-switch small mb-2">
-                    <input class="form-check-input" type="checkbox" id="candidate-in-view">
-                    <label class="form-check-label" for="candidate-in-view">Only places in the map view</label>
-                </div>
-                <div class="small text-muted mb-1" id="candidate-summary"></div>
-                <ul class="list-unstyled mb-0" id="candidate-list"></ul>
             </div>
         </div>
+    </aside>
     </div>
-    <div class="col-lg-8">
+
+    <section id="places-pane" class="planner-pane border rounded d-flex flex-column" aria-label="Places">
+        <div class="p-3 pb-2 border-bottom">
+            <h2 class="h6">Places</h2>
+            <input type="search" id="candidate-search" class="form-control form-control-sm mb-2" placeholder="Search by name or address...">
+            <div class="d-flex gap-2 mb-2">
+                <select id="candidate-status" class="form-select form-select-sm" aria-label="Filter by status">
+                    <option value="">All</option>
+                    <option value="wishlist" selected>Want to Go</option>
+                    <option value="visited">Been There</option>
+                </select>
+                <select id="candidate-city" class="form-select form-select-sm" aria-label="Filter by city">
+                    <option value="">All cities</option>
+                </select>
+            </div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <label for="candidate-sort" class="small text-muted mb-0 flex-shrink-0">Sort</label>
+                <select id="candidate-sort" class="form-select form-select-sm" aria-label="Sort places">
+                    <option value="name">A–Z</option>
+                    <option value="excitement">Most exciting dish</option>
+                    <option value="avg_excitement">Average anticipation</option>
+                    <option value="rating">Best review rating</option>
+                    <option value="avg_rating">Average review rating</option>
+                    <option value="nearby">Nearest to last stop</option>
+                </select>
+            </div>
+            <div class="form-check form-switch small mb-1">
+                <input class="form-check-input" type="checkbox" id="candidate-in-view">
+                <label class="form-check-label" for="candidate-in-view">Only places in the map view</label>
+            </div>
+            <div class="small text-muted" id="candidate-summary"></div>
+        </div>
+        <ul class="list-unstyled mb-0 pane-scroll flex-grow-1 p-2" id="candidate-list"></ul>
+    </section>
+
+    <div class="map-col">
         <div class="planner-pane border rounded overflow-hidden" id="planner-map-wrap">
             {% if google_maps_api_key %}
             <div id="planner-map" style="height:100%;width:100%;"></div>
@@ -116,10 +187,10 @@
             </div>
             {% endif %}
         </div>
-        <div class="d-flex gap-3 mt-2 small text-muted">
-            <span><span class="place-dot" style="background:#dc3545;"></span> In plan</span>
-            <span><span class="place-dot" style="background:#0d6efd;"></span> Want to Go</span>
-            <span><span class="place-dot" style="background:#198754;"></span> Been There</span>
+        <div class="d-flex flex-wrap gap-3 mt-2 small text-muted" id="map-legend">
+            <span><span class="stop-num legend-stop">1</span> In plan</span>
+            <span data-legend="status"><span class="place-dot" style="background:#198754;"></span> Want to Go</span>
+            <span data-legend="status"><span class="place-dot" style="background:#0d6efd;"></span> Been There</span>
         </div>
     </div>
 </div>
@@ -134,6 +205,7 @@
 (function () {
     var M = window.VisitPlanMap;
     var SAVE_URL = '{{ save_url|escapejs }}';
+    var DISHES_URL_TEMPLATE = '{{ dishes_url_template|escapejs }}';
     var MAPS_API_KEY = '{{ google_maps_api_key|escapejs }}';
     var MAX_CANDIDATES = 150;
 
@@ -155,6 +227,8 @@
     var statusSelect = document.getElementById('candidate-status');
     var citySelect = document.getElementById('candidate-city');
     var sortSelect = document.getElementById('candidate-sort');
+    var tagList = document.getElementById('tag-list');
+    var tagOnlyToggle = document.getElementById('tag-only');
     var inViewToggle = document.getElementById('candidate-in-view');
     var saveBtn = document.getElementById('save-btn');
     var saveError = document.getElementById('save-error');
@@ -181,7 +255,103 @@
         return (s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
     }
 
-    function placeColor(r) { return r.visited ? '#198754' : '#0d6efd'; }
+    // ---- tags: user-defined colour rules, first match wins ---------------
+    // Each condition reads one number off a place; places without a value never match.
+    var CONDITIONS = {
+        status: {
+            label: 'Status', value: 'wishlist', op: 'eq', ops: ['eq', 'neq'],
+            options: [['wishlist', 'Want to Go'], ['visited', 'Been There']],
+            get: function (r) { return r.visited ? 'visited' : 'wishlist'; },
+        },
+        best_rating: { label: 'Best review rating', hint: '0–100', min: 0, max: 100, step: 1, value: 90, get: function (r) { return r.best_rating; } },
+        avg_rating: { label: 'Average review rating', hint: '0–100', min: 0, max: 100, step: 1, value: 80, get: function (r) { return r.avg_rating; } },
+        review_count: { label: 'Number of reviews', min: 0, step: 1, value: 2, get: function (r) { return r.review_count; } },
+        max_excitement: { label: 'Top dish anticipation', hint: '1–10', min: 1, max: 10, step: 1, value: 8, get: function (r) { return r.max_excitement; } },
+        avg_excitement: { label: 'Average dish anticipation', hint: '1–10', min: 1, max: 10, step: 0.5, value: 7, get: function (r) { return r.avg_excitement; } },
+        anticipated_count: { label: 'Dishes on wishlist', min: 0, step: 1, value: 3, get: function (r) { return r.anticipated_count; } },
+        distance: {
+            label: 'Distance from last stop', hint: 'km', min: 0, step: 0.1, value: 1, op: 'lte',
+            get: function (r) {
+                var anchor = lastLocatedStop();
+                return anchor && M.hasCoords(r) ? M.haversineKm(anchor, r) : null;
+            },
+        },
+    };
+    var OPS = {
+        gte: { label: '≥', test: function (a, b) { return a >= b; } },
+        lte: { label: '≤', test: function (a, b) { return a <= b; } },
+        eq: { label: '=', test: function (a, b) { return a === b; } },
+        neq: { label: '≠', test: function (a, b) { return a !== b; } },
+    };
+    var NUMERIC_OPS = ['gte', 'lte', 'eq'];
+
+    function allowedOps(cond) { return cond.ops || NUMERIC_OPS; }
+
+    function opLabel(cond, op) {
+        if (cond.options) return op === 'eq' ? 'is' : 'is not';
+        return OPS[op].label;
+    }
+
+    function valueLabel(cond, value) {
+        if (!cond.options) return String(value) + (cond.hint === 'km' ? ' km' : '');
+        var match = cond.options.filter(function (o) { return o[0] === value; })[0];
+        return match ? match[1] : String(value);
+    }
+
+    function validValue(cond, value) {
+        if (cond.options) return cond.options.some(function (o) { return o[0] === value; });
+        return typeof value === 'number' && isFinite(value);
+    }
+    var TAG_PALETTE = ['#dc3545', '#ffc107', '#6f42c1', '#fd7e14', '#20c997', '#d63384'];
+    var UNTAGGED_COLOR = '#adb5bd';
+    var TAG_STORAGE_KEY = 'visitPlanner.tags.v2';
+    var DEFAULT_TAGS = [
+        { color: '#198754', condition: 'status', op: 'eq', value: 'wishlist' },
+        { color: '#0d6efd', condition: 'status', op: 'eq', value: 'visited' },
+    ];
+
+    function loadTags() {
+        var stored = null;
+        try { stored = JSON.parse(localStorage.getItem(TAG_STORAGE_KEY)); } catch (e) { /* storage unavailable */ }
+        if (!Array.isArray(stored)) return DEFAULT_TAGS.map(function (t) { return Object.assign({}, t); });
+        return stored.filter(function (t) {
+            var cond = t && CONDITIONS[t.condition];
+            return cond && allowedOps(cond).indexOf(t.op) !== -1 && validValue(cond, t.value) && /^#[0-9a-f]{6}$/i.test(t.color);
+        });
+    }
+
+    function saveTags() {
+        try { localStorage.setItem(TAG_STORAGE_KEY, JSON.stringify(tags)); } catch (e) { /* storage unavailable */ }
+    }
+
+    var tags = loadTags();
+
+    function tagMatches(tag, r) {
+        var v = CONDITIONS[tag.condition].get(r);
+        return v !== null && v !== undefined && OPS[tag.op].test(v, tag.value);
+    }
+
+    function tagIndex(r) {
+        for (var i = 0; i < tags.length; i++) if (tagMatches(tags[i], r)) return i;
+        return -1;
+    }
+
+    function tagLabel(tag) {
+        var c = CONDITIONS[tag.condition];
+        return c.label + ' ' + opLabel(c, tag.op) + ' ' + valueLabel(c, tag.value);
+    }
+
+    function placeColor(r) {
+        if (!tags.length) return r.visited ? '#0d6efd' : '#198754';
+        var i = tagIndex(r);
+        return i === -1 ? UNTAGGED_COLOR : tags[i].color;
+    }
+
+    function ratingText(r) {
+        if (!r.review_count) return '';
+        if (r.review_count === 1) return String(r.best_rating);
+        return r.best_rating + ' best · ' + r.avg_rating + ' avg (' + r.review_count + ' reviews)';
+    }
 
     function locationText(r) {
         if (r.is_pop_up) return 'Pop-up';
@@ -230,6 +400,7 @@
     function renderStops() {
         stopsList.innerHTML = '';
         document.getElementById('stop-count').textContent = stops.length;
+        document.getElementById('rail-stop-count').textContent = stops.length;
         document.getElementById('stops-empty').classList.toggle('d-none', stops.length > 0);
         var km = M.routeDistanceKm(stopPlaces());
         document.getElementById('stop-distance').textContent = km > 0 ? '~' + M.formatKm(km) + ' total' : '';
@@ -309,13 +480,15 @@
         if (status === 'wishlist' && r.visited) return false;
         if (status === 'visited' && !r.visited) return false;
         if (citySelect.value && normalize(r.city) !== citySelect.value) return false;
+        if (tagOnlyToggle.checked && tags.length && tagIndex(r) === -1) return false;
         var q = normalize(searchInput.value);
         if (q && normalize([r.name, r.street_address, r.city, r.country].join(' ')).indexOf(q) === -1) return false;
         return true;
     }
 
     function inMapView(r) {
-        if (!map || !M.hasCoords(r)) return false;
+        if (!map) return true;  // map still loading or unavailable: don't hide everything
+        if (!M.hasCoords(r)) return false;
         var bounds = map.getBounds();
         return bounds ? bounds.contains({ lat: r.lat, lng: r.lng }) : true;
     }
@@ -337,6 +510,14 @@
         });
     }
 
+    // Sort option -> fields compared in order (primary, then tie-breakers)
+    var SORT_KEYS = {
+        excitement: ['max_excitement', 'avg_excitement'],
+        avg_excitement: ['avg_excitement', 'max_excitement'],
+        rating: ['best_rating', 'avg_rating'],
+        avg_rating: ['avg_rating', 'best_rating'],
+    };
+
     function renderCandidates() {
         var list = filteredCandidates();
         var anchor = lastLocatedStop();
@@ -345,8 +526,18 @@
         if (sort === 'nearby' && anchor) {
             list.forEach(function (r) { distances[r.id] = M.hasCoords(r) ? M.haversineKm(anchor, r) : Infinity; });
             list.sort(function (a, b) { return distances[a.id] - distances[b.id]; });
-        } else if (sort === 'excitement') {
-            list.sort(function (a, b) { return (b.max_excitement || 0) - (a.max_excitement || 0) || a.name.localeCompare(b.name); });
+        } else if (SORT_KEYS[sort]) {
+            // Highest first on each key in turn; places without a value go last
+            var keys = SORT_KEYS[sort];
+            list.sort(function (a, b) {
+                for (var k = 0; k < keys.length; k++) {
+                    var av = a[keys[k]], bv = b[keys[k]];
+                    var an = av === null || av === undefined, bn = bv === null || bv === undefined;
+                    if (an !== bn) return an ? 1 : -1;
+                    if (!an && av !== bv) return bv - av;
+                }
+                return a.name.localeCompare(b.name);
+            });
         }
 
         candidateList.innerHTML = '';
@@ -368,13 +559,161 @@
                     h('div', { class: 'small fw-medium text-truncate', text: r.name }),
                     meta.length ? h('div', { class: 'text-muted text-truncate', style: 'font-size:.75em', text: meta.join(' · ') }) : null,
                 ]),
-                r.max_excitement ? h('span', { class: 'small text-muted flex-shrink-0', title: 'Top anticipated dish excitement' }, [h('i', { class: 'bi bi-fire text-danger' }), ' ' + r.max_excitement]) : null,
+                // Show the average when sorting by it, so the order is readable from the list
+                r.max_excitement ? h('span', {
+                    class: 'small text-muted flex-shrink-0',
+                    title: sort === 'avg_excitement' ? 'Average dish anticipation' : 'Top dish anticipation',
+                }, [h('i', { class: 'bi bi-fire text-danger' }), ' ' + (sort === 'avg_excitement' ? r.avg_excitement : r.max_excitement)]) : null,
+                r.review_count ? h('span', { class: 'small text-muted flex-shrink-0', title: 'Review rating: ' + ratingText(r) }, [
+                    h('i', { class: 'bi bi-star-fill text-warning' }),
+                    ' ' + (sort === 'avg_rating' ? r.avg_rating : r.best_rating),
+                ]) : null,
                 h('button', {
                     type: 'button', class: 'btn btn-sm btn-outline-primary flex-shrink-0', title: 'Add to plan',
                     onclick: function () { addStop(r.id); },
                 }, [h('i', { class: 'bi bi-plus-lg' })]),
             ]));
         });
+    }
+
+    // ---- tag editor ----------------------------------------------------
+    function tagsChanged(rebuildEditor) {
+        saveTags();
+        if (rebuildEditor) renderTagEditor();
+        renderLegend();
+        renderCandidates();
+        renderMap();
+    }
+
+    function renderTagEditor() {
+        tagList.innerHTML = '';
+        document.getElementById('tag-empty').classList.toggle('d-none', tags.length > 0);
+        document.getElementById('tag-footer').classList.toggle('d-none', tags.length === 0);
+
+        tags.forEach(function (tag, i) {
+            var cond = CONDITIONS[tag.condition];
+
+            var colorInput = h('input', {
+                type: 'color', class: 'form-control form-control-color', title: 'Tag colour', 'aria-label': 'Tag colour',
+                oninput: function () { tag.color = this.value; tagsChanged(false); },
+            });
+            colorInput.value = tag.color;
+
+            var condSelect = h('select', {
+                class: 'form-select form-select-sm', 'aria-label': 'Condition',
+                onchange: function () {
+                    tag.condition = this.value;
+                    var c = CONDITIONS[tag.condition];
+                    tag.op = c.op || 'gte';
+                    tag.value = c.value;
+                    tagsChanged(true);
+                },
+            }, Object.keys(CONDITIONS).map(function (key) {
+                return h('option', { value: key, text: CONDITIONS[key].label });
+            }));
+            condSelect.value = tag.condition;
+
+            var opSelect = h('select', {
+                class: 'form-select form-select-sm w-auto', 'aria-label': 'Comparison',
+                onchange: function () { tag.op = this.value; tagsChanged(false); },
+            }, allowedOps(cond).map(function (key) { return h('option', { value: key, text: opLabel(cond, key) }); }));
+            opSelect.value = tag.op;
+
+            var valueInput;
+            if (cond.options) {
+                valueInput = h('select', {
+                    class: 'form-select form-select-sm w-auto', 'aria-label': 'Value',
+                    onchange: function () { tag.value = this.value; tagsChanged(false); },
+                }, cond.options.map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+                valueInput.value = tag.value;
+            } else {
+                var valueAttrs = {
+                    type: 'number', class: 'form-control form-control-sm tag-value', step: String(cond.step), 'aria-label': 'Value',
+                    oninput: function () {
+                        var v = parseFloat(this.value);
+                        if (isNaN(v)) return;
+                        tag.value = v;
+                        tagsChanged(false);
+                    },
+                };
+                if (cond.min !== undefined) valueAttrs.min = String(cond.min);
+                if (cond.max !== undefined) valueAttrs.max = String(cond.max);
+                valueInput = h('input', valueAttrs);
+                valueInput.value = tag.value;
+            }
+
+            var handle = h('span', { class: 'tag-handle text-muted', title: 'Drag to reorder' }, [h('i', { class: 'bi bi-grip-vertical' })]);
+            var upBtn = h('button', { type: 'button', class: 'btn btn-outline-secondary', title: 'Move up', onclick: function () { moveTag(i, i - 1); } }, [h('i', { class: 'bi bi-chevron-up' })]);
+            var downBtn = h('button', { type: 'button', class: 'btn btn-outline-secondary', title: 'Move down', onclick: function () { moveTag(i, i + 1); } }, [h('i', { class: 'bi bi-chevron-down' })]);
+            upBtn.disabled = i === 0;
+            downBtn.disabled = i === tags.length - 1;
+
+            var row = h('div', { class: 'tag-row mb-2' }, [
+                h('div', { class: 'd-flex gap-1 align-items-center' }, [handle, colorInput, condSelect]),
+                h('div', { class: 'd-flex flex-wrap gap-1 align-items-center mt-1', style: 'padding-left:1.25rem' }, [
+                    opSelect,
+                    valueInput,
+                    cond.hint ? h('span', { class: 'small text-muted', text: cond.hint }) : null,
+                    h('div', { class: 'btn-group btn-group-sm ms-auto' }, [
+                        upBtn,
+                        downBtn,
+                        h('button', {
+                            type: 'button', class: 'btn btn-outline-danger', title: 'Remove tag',
+                            onclick: function () { tags.splice(i, 1); tagsChanged(true); },
+                        }, [h('i', { class: 'bi bi-x-lg' })]),
+                    ]),
+                ]),
+            ]);
+
+            // Only the grip starts a drag, so the selects and inputs keep working normally
+            handle.addEventListener('mousedown', function () {
+                row.draggable = true;
+                // A click on the grip without dragging must not leave the row draggable
+                document.addEventListener('mouseup', function () { if (tagDragFrom === null) row.draggable = false; }, { once: true });
+            });
+            row.addEventListener('dragstart', function (e) {
+                tagDragFrom = i;
+                row.classList.add('dragging');
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', '');
+            });
+            row.addEventListener('dragend', function () {
+                tagDragFrom = null;
+                row.draggable = false;
+                row.classList.remove('dragging');
+                tagList.querySelectorAll('.drop-target').forEach(function (el) { el.classList.remove('drop-target'); });
+            });
+            row.addEventListener('dragover', function (e) {
+                if (tagDragFrom === null) return;
+                e.preventDefault();
+                row.classList.add('drop-target');
+            });
+            row.addEventListener('dragleave', function () { row.classList.remove('drop-target'); });
+            row.addEventListener('drop', function (e) {
+                e.preventDefault();
+                if (tagDragFrom !== null) moveTag(tagDragFrom, i);
+            });
+            tagList.appendChild(row);
+        });
+    }
+
+    var tagDragFrom = null;
+
+    function moveTag(from, to) {
+        if (to < 0 || to >= tags.length || from === to) return;
+        tags.splice(to, 0, tags.splice(from, 1)[0]);
+        tagsChanged(true);
+    }
+
+    function renderLegend() {
+        var legend = document.getElementById('map-legend');
+        legend.querySelectorAll('[data-legend="status"]').forEach(function (el) { el.classList.toggle('d-none', tags.length > 0); });
+        legend.querySelectorAll('[data-legend="tag"]').forEach(function (el) { el.remove(); });
+        if (!tags.length) return;
+        tags.forEach(function (tag) {
+            legend.appendChild(h('span', { 'data-legend': 'tag' }, [h('span', { class: 'place-dot', style: 'background:' + tag.color }), ' ' + tagLabel(tag)]));
+        });
+        legend.appendChild(h('span', { 'data-legend': 'tag' }, [h('span', { class: 'place-dot', style: 'background:' + UNTAGGED_COLOR }), ' Untagged']));
     }
 
     // ---- map -----------------------------------------------------------
@@ -391,6 +730,7 @@
         if (loc) children.push(h('div', { class: 'small text-muted', text: loc }));
         var badges = [h('span', { class: 'badge ' + (r.visited ? 'bg-success' : 'bg-primary'), text: r.visited ? 'Been There' : 'Want to Go' })];
         if (r.max_excitement) badges.push(h('span', { class: 'small text-muted' }, [h('i', { class: 'bi bi-fire text-danger' }), ' ' + r.max_excitement + '/10']));
+        if (r.review_count) badges.push(h('span', { class: 'small text-muted', title: 'Review rating (0-100)' }, [h('i', { class: 'bi bi-star-fill text-warning' }), ' ' + ratingText(r)]));
         children.push(h('div', { class: 'd-flex gap-2 align-items-center my-1' }, badges));
         var actions = [h('a', { href: r.url, target: '_blank', rel: 'noopener', class: 'btn btn-sm btn-link px-0', text: 'Details' })];
         if (stopIdx === -1) {
@@ -404,8 +744,74 @@
                 onclick: function () { removeStop(stopIndex(r.id)); info.close(); },
             }, [h('i', { class: 'bi bi-x-lg' }), ' Remove']));
         }
-        children.push(h('div', { class: 'd-flex gap-2 align-items-center' }, actions));
-        return h('div', { style: 'min-width:180px' }, children);
+        children.push(dishesSection(r.id));
+        children.push(h('div', { class: 'd-flex gap-2 align-items-center mt-1' }, actions));
+        return h('div', { style: 'min-width:220px;max-width:300px' }, children);
+    }
+
+    // ---- dishes in the popover, fetched once per place ------------------
+    var dishCache = {};
+
+    function dishesUrl(id) { return DISHES_URL_TEMPLATE.replace(/\/0\/dishes\/$/, '/' + id + '/dishes/'); }
+
+    function fetchDishes(id) {
+        if (!dishCache[id]) {
+            dishCache[id] = fetch(dishesUrl(id), { headers: { Accept: 'application/json' } })
+                .then(function (resp) {
+                    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                    return resp.json();
+                })
+                .catch(function (err) { delete dishCache[id]; throw err; });
+        }
+        return dishCache[id];
+    }
+
+    function dishRow(name, score, title) {
+        return h('li', {}, [
+            h('span', { text: name }),
+            score ? h('span', { class: 'dish-score', title: title || '' }, score) : null,
+        ]);
+    }
+
+    function renderDishes(box, data) {
+        box.innerHTML = '';
+        if (!data.want.length && !data.had.length) {
+            box.appendChild(h('div', { class: 'text-muted', text: 'No dishes recorded yet.' }));
+            return;
+        }
+        if (data.want.length) {
+            box.appendChild(h('h3', { text: 'Want to try' }));
+            box.appendChild(h('ul', { class: 'list-unstyled mb-0' }, data.want.map(function (d) {
+                return dishRow(d.name, d.excitement ? [h('i', { class: 'bi bi-fire text-danger' }), ' ' + d.excitement + '/10'] : null, 'Anticipation');
+            })));
+        }
+        if (data.had.length) {
+            box.appendChild(h('h3', { text: 'Had' }));
+            box.appendChild(h('ul', { class: 'list-unstyled mb-0' }, data.had.map(function (d) {
+                var score = null;
+                var title = 'Dish rating (0-100)';
+                if (d.best_rating !== null) {
+                    var text = ' ' + d.best_rating;
+                    if (d.times > 1 && d.avg_rating !== d.best_rating) {
+                        text += ' (avg ' + d.avg_rating + ')';
+                    }
+                    if (d.times > 1) title = 'Best of ' + d.times + ' ratings; average ' + d.avg_rating;
+                    score = [h('i', { class: 'bi bi-star-fill text-warning' }), text];
+                }
+                return dishRow(d.name, score, title);
+            })));
+        }
+    }
+
+    function dishesSection(id) {
+        var box = h('div', { class: 'popover-dishes border-top mt-1 pt-1' }, [
+            h('div', { class: 'text-muted' }, [h('span', { class: 'spinner-border spinner-border-sm me-1' }), 'Loading dishes…']),
+        ]);
+        fetchDishes(id).then(function (data) { renderDishes(box, data); }).catch(function () {
+            box.innerHTML = '';
+            box.appendChild(h('div', { class: 'text-danger', text: 'Could not load dishes.' }));
+        });
+        return box;
     }
 
     function focusPlace(id) {
@@ -417,10 +823,23 @@
         var idx = stopIndex(id);
         var marker = idx !== -1 ? route.markers[idx] : candidateMarkers[id];
         if (!marker) return;
-        map.panTo(marker.getPosition());
-        if (map.getZoom() < 14) map.setZoom(14);
         info.setContent(infoContent(r, idx));
         info.open(map, marker);
+    }
+
+    function styleMarker(marker, r) {
+        var idx = tags.length ? tagIndex(r) : -1;
+        var dimmed = tags.length && idx === -1;
+        marker.setIcon({
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: idx !== -1 ? 8 : 7,
+            fillColor: placeColor(r),
+            fillOpacity: dimmed ? 0.6 : 0.9,
+            strokeColor: '#ffffff',
+            strokeWeight: 2,
+        });
+        // Higher-priority tags sit above lower ones and untagged places where markers overlap
+        marker.setZIndex(idx !== -1 ? 100 - idx : (dimmed ? 1 : undefined));
     }
 
     function renderMap() {
@@ -428,13 +847,16 @@
         route.set(stopPlaces());
         restaurants.forEach(function (r) {
             var marker = candidateMarkers[r.id];
-            if (marker) marker.setVisible(stopIndex(r.id) === -1 && matchesFilters(r));
+            if (!marker) return;
+            styleMarker(marker, r);
+            marker.setVisible(stopIndex(r.id) === -1 && matchesFilters(r));
         });
     }
 
     function initMap() {
         map = M.createMap(document.getElementById('planner-map'));
-        info = new google.maps.InfoWindow();
+        // Never move the map to fit a popover; the user keeps their framing
+        info = new google.maps.InfoWindow({ disableAutoPan: true });
         route = new M.RouteLayer(map, function (i) { focusPlace(stops[i].restaurant_id); });
         restaurants.forEach(function (r) {
             if (!M.hasCoords(r)) return;
@@ -442,22 +864,31 @@
                 position: { lat: r.lat, lng: r.lng },
                 map: map,
                 title: r.name,
-                icon: {
-                    path: google.maps.SymbolPath.CIRCLE,
-                    scale: 7,
-                    fillColor: placeColor(r),
-                    fillOpacity: 0.9,
-                    strokeColor: '#ffffff',
-                    strokeWeight: 2,
-                },
             });
             marker.addListener('click', function () { focusPlace(r.id); });
             candidateMarkers[r.id] = marker;
         });
         renderMap();
-        var places = stops.length ? stopPlaces() : restaurants.filter(matchesFilters);
-        M.fitTo(map, places);
-        map.addListener('idle', function () { if (inViewToggle.checked) renderCandidates(); });
+        // An existing plan opens on its stops; otherwise reopen where the user left the map
+        var saved = settings.map;
+        if (stops.length) {
+            M.fitTo(map, stopPlaces());
+        } else if (saved && isFinite(saved.lat) && isFinite(saved.lng) && isFinite(saved.zoom)) {
+            map.setCenter({ lat: saved.lat, lng: saved.lng });
+            map.setZoom(saved.zoom);
+        } else {
+            map.setCenter(TORONTO);
+            map.setZoom(DEFAULT_ZOOM);
+        }
+        // Clicking empty map dismisses the popover (marker clicks don't reach this listener)
+        map.addListener('click', function () {
+            info.close();
+            candidateList.querySelectorAll('.focused').forEach(function (el) { el.classList.remove('focused'); });
+        });
+        map.addListener('idle', function () {
+            if (inViewToggle.checked) renderCandidates();
+            saveSettings();
+        });
     }
 
     function fitToFiltered() {
@@ -465,6 +896,50 @@
         var visible = restaurants.filter(function (r) { return matchesFilters(r); });
         M.fitTo(map, stopPlaces().concat(visible));
     }
+
+    // ---- remembered settings (per browser) ------------------------------
+    var SETTINGS_KEY = 'visitPlanner.settings';
+    var TORONTO = { lat: 43.6532, lng: -79.3832 };
+    var DEFAULT_ZOOM = 13;
+
+    function readSettings() {
+        try {
+            var v = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+            return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+        } catch (e) { return {}; }
+    }
+
+    var settings = readSettings();
+
+    function saveSettings() {
+        settings.status = statusSelect.value;
+        settings.city = citySelect.value;
+        settings.sort = sortSelect.value;
+        settings.inView = inViewToggle.checked;
+        settings.tagOnly = tagOnlyToggle.checked;
+        if (map && map.getCenter()) {
+            settings.map = { lat: map.getCenter().lat(), lng: map.getCenter().lng(), zoom: map.getZoom() };
+        }
+        try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
+    }
+
+    function restoreSelect(select, value) {
+        if (typeof value !== 'string') return;
+        var exists = Array.prototype.some.call(select.options, function (o) { return o.value === value; });
+        if (exists) select.value = value;
+    }
+
+    (function restoreSettings() {
+        restoreSelect(statusSelect, settings.status);
+        restoreSelect(citySelect, settings.city);
+        restoreSelect(sortSelect, settings.sort);
+        inViewToggle.checked = typeof settings.inView === 'boolean' ? settings.inView : true;
+        tagOnlyToggle.checked = settings.tagOnly === true;
+    }());
+
+    [statusSelect, citySelect, sortSelect, inViewToggle, tagOnlyToggle].forEach(function (el) {
+        el.addEventListener('change', saveSettings);
+    });
 
     // ---- wiring --------------------------------------------------------
     function refresh() {
@@ -481,6 +956,43 @@
     statusSelect.addEventListener('change', function () { renderCandidates(); renderMap(); });
     citySelect.addEventListener('change', function () { renderCandidates(); renderMap(); fitToFiltered(); });
     sortSelect.addEventListener('change', renderCandidates);
+    // Plan pane collapse, remembered per browser
+    var PANE_STORAGE_KEY = 'visitPlanner.planPaneCollapsed';
+    var planPane = document.getElementById('plan-pane');
+    var paneToggle = document.getElementById('plan-pane-toggle');
+
+    function setPaneCollapsed(collapsed) {
+        planPane.classList.toggle('collapsed', collapsed);
+        paneToggle.setAttribute('aria-expanded', String(!collapsed));
+        paneToggle.title = collapsed ? 'Show plan details' : 'Collapse plan details';
+        try { localStorage.setItem(PANE_STORAGE_KEY, collapsed ? '1' : '0'); } catch (e) { /* storage unavailable */ }
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !planPane.classList.contains('collapsed') && window.matchMedia('(min-width: 992px)').matches) {
+            setPaneCollapsed(true);
+        }
+    });
+    paneToggle.addEventListener('click', function () { setPaneCollapsed(!planPane.classList.contains('collapsed')); });
+    document.getElementById('plan-pane-rail').addEventListener('click', function () { setPaneCollapsed(false); });
+    nameInput.addEventListener('input', function () {
+        document.getElementById('rail-label').textContent = nameInput.value.trim() || 'Plan details';
+    });
+    (function restorePane() {
+        var collapsed = false;
+        try { collapsed = localStorage.getItem(PANE_STORAGE_KEY) === '1'; } catch (e) { /* storage unavailable */ }
+        // Saving without a name reopens the pane, so no need to force it open here
+        if (collapsed) setPaneCollapsed(true);
+        document.getElementById('rail-label').textContent = initial.name || 'Plan details';
+    }());
+
+    tagOnlyToggle.addEventListener('change', function () { renderCandidates(); renderMap(); });
+    document.getElementById('tag-add').addEventListener('click', function () {
+        var used = tags.map(function (t) { return t.color; });
+        var color = TAG_PALETTE.filter(function (c) { return used.indexOf(c) === -1; })[0] || TAG_PALETTE[tags.length % TAG_PALETTE.length];
+        tags.push({ color: color, condition: 'max_excitement', op: 'gte', value: CONDITIONS.max_excitement.value });
+        tagsChanged(true);
+    });
     inViewToggle.addEventListener('change', renderCandidates);
     [nameInput, dateInput, notesInput].forEach(function (el) { el.addEventListener('input', markDirty); });
 
@@ -493,6 +1005,7 @@
         if (!nameInput.value.trim()) {
             saveError.textContent = 'Give the plan a name.';
             saveError.classList.remove('d-none');
+            setPaneCollapsed(false);
             nameInput.focus();
             return;
         }
@@ -526,6 +1039,8 @@
         });
     });
 
+    renderTagEditor();
+    renderLegend();
     refresh();
     saveStatus.textContent = '';
     if (MAPS_API_KEY) {

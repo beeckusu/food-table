@@ -62,6 +62,7 @@ from .visit_plan import (
     VisitPlanCreateApiView,
     VisitPlanUpdateApiView,
     VisitPlanDeleteView,
+    VisitPlanPlaceDishesApiView,
 )
 
 __all__ = [
@@ -126,4 +127,5 @@ __all__ = [
     'VisitPlanCreateApiView',
     'VisitPlanUpdateApiView',
     'VisitPlanDeleteView',
+    'VisitPlanPlaceDishesApiView',
 ]
