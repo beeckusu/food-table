@@ -1,0 +1,539 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}{% if plan %}Edit {{ plan.name }}{% else %}New Plan{% endif %} - Food Table{% endblock %}
+
+{% block extra_css %}
+<style>
+    .planner-pane { height: calc(100vh - 230px); min-height: 520px; }
+    .planner-sidebar { overflow-y: auto; }
+    .stop-row { cursor: grab; }
+    .stop-row.dragging { opacity: .4; }
+    .stop-row.drop-target { box-shadow: inset 0 3px 0 #dc3545; }
+    .stop-num {
+        width: 24px; height: 24px; border-radius: 50%; background: #dc3545; color: #fff;
+        font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+        flex-shrink: 0;
+    }
+    .place-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .candidate-row:hover { background: var(--bs-tertiary-bg); }
+    .candidate-row.focused { background: var(--bs-primary-bg-subtle); }
+    @media (max-width: 991.98px) {
+        .planner-pane { height: auto; min-height: 0; }
+        #planner-map-wrap { height: 60vh; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<form id="csrf-holder" class="d-none">{% csrf_token %}</form>
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb mb-2">
+        <li class="breadcrumb-item"><a href="{% url 'content:visit_plan_list' %}">Plans</a></li>
+        {% if plan %}
+        <li class="breadcrumb-item"><a href="{% url 'content:visit_plan_detail' pk=plan.pk %}">{{ plan.name }}</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Edit</li>
+        {% else %}
+        <li class="breadcrumb-item active" aria-current="page">New Plan</li>
+        {% endif %}
+    </ol>
+</nav>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h1 class="h3 mb-0">{% if plan %}Edit Plan{% else %}New Plan{% endif %}</h1>
+    <div class="d-flex align-items-center gap-2">
+        <span id="save-status" class="small text-muted"></span>
+        <a href="{% if plan %}{% url 'content:visit_plan_detail' pk=plan.pk %}{% else %}{% url 'content:visit_plan_list' %}{% endif %}" class="btn btn-outline-secondary" id="cancel-btn">Cancel</a>
+        <button type="button" class="btn btn-primary" id="save-btn"><i class="bi bi-check-lg"></i> Save Plan</button>
+    </div>
+</div>
+
+<div id="save-error" class="alert alert-danger py-2 d-none" role="alert"></div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="planner-pane planner-sidebar border rounded p-3">
+            <div class="mb-2">
+                <label for="plan-name" class="form-label small fw-semibold mb-1">Plan name <span class="text-danger">*</span></label>
+                <input type="text" id="plan-name" class="form-control" maxlength="255" placeholder="e.g. Saturday dumpling crawl">
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-6">
+                    <label for="plan-date" class="form-label small fw-semibold mb-1">Date</label>
+                    <input type="date" id="plan-date" class="form-control form-control-sm">
+                </div>
+            </div>
+            <div class="mb-3">
+                <label for="plan-notes" class="form-label small fw-semibold mb-1">Notes</label>
+                <textarea id="plan-notes" class="form-control form-control-sm" rows="2" placeholder="Anything to remember for the day"></textarea>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-baseline border-top pt-3 mb-2">
+                <h2 class="h6 mb-0">Stops <span class="badge bg-secondary" id="stop-count">0</span></h2>
+                <span class="small text-muted" id="stop-distance"></span>
+            </div>
+            <ul class="list-unstyled mb-1" id="stops-list"></ul>
+            <p class="small text-muted" id="stops-empty">Pick places from the map or the list below. Drag stops to reorder.</p>
+
+            <div class="border-top pt-3 mt-2">
+                <h2 class="h6">Add places</h2>
+                <input type="search" id="candidate-search" class="form-control form-control-sm mb-2" placeholder="Search by name or address...">
+                <div class="d-flex gap-2 mb-2">
+                    <select id="candidate-status" class="form-select form-select-sm" aria-label="Filter by status">
+                        <option value="">All</option>
+                        <option value="wishlist" selected>Want to Go</option>
+                        <option value="visited">Been There</option>
+                    </select>
+                    <select id="candidate-city" class="form-select form-select-sm" aria-label="Filter by city">
+                        <option value="">All cities</option>
+                    </select>
+                </div>
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <label for="candidate-sort" class="small text-muted mb-0 flex-shrink-0">Sort</label>
+                    <select id="candidate-sort" class="form-select form-select-sm" aria-label="Sort places">
+                        <option value="name">A–Z</option>
+                        <option value="excitement">Most exciting dish</option>
+                        <option value="nearby">Nearest to last stop</option>
+                    </select>
+                </div>
+                <div class="form-check form-switch small mb-2">
+                    <input class="form-check-input" type="checkbox" id="candidate-in-view">
+                    <label class="form-check-label" for="candidate-in-view">Only places in the map view</label>
+                </div>
+                <div class="small text-muted mb-1" id="candidate-summary"></div>
+                <ul class="list-unstyled mb-0" id="candidate-list"></ul>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="planner-pane border rounded overflow-hidden" id="planner-map-wrap">
+            {% if google_maps_api_key %}
+            <div id="planner-map" style="height:100%;width:100%;"></div>
+            {% else %}
+            <div class="h-100 d-flex align-items-center justify-content-center text-muted p-4 text-center">
+                <div><i class="bi bi-map display-4"></i><p class="mt-2 mb-0">Map unavailable: no Google Maps API key is configured.</p></div>
+            </div>
+            {% endif %}
+        </div>
+        <div class="d-flex gap-3 mt-2 small text-muted">
+            <span><span class="place-dot" style="background:#dc3545;"></span> In plan</span>
+            <span><span class="place-dot" style="background:#0d6efd;"></span> Want to Go</span>
+            <span><span class="place-dot" style="background:#198754;"></span> Been There</span>
+        </div>
+    </div>
+</div>
+
+{{ planner_restaurants|json_script:"planner-restaurants" }}
+{{ planner_initial|json_script:"planner-initial" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/visit_plan_map.js' %}"></script>
+<script>
+(function () {
+    var M = window.VisitPlanMap;
+    var SAVE_URL = '{{ save_url|escapejs }}';
+    var MAPS_API_KEY = '{{ google_maps_api_key|escapejs }}';
+    var MAX_CANDIDATES = 150;
+
+    var restaurants = JSON.parse(document.getElementById('planner-restaurants').textContent);
+    var initial = JSON.parse(document.getElementById('planner-initial').textContent);
+    var byId = {};
+    restaurants.forEach(function (r) { byId[r.id] = r; });
+
+    // Plan state: ordered stops of {restaurant_id, notes}
+    var stops = initial.stops.filter(function (s) { return byId[s.restaurant_id]; });
+    var dirty = false;
+
+    var nameInput = document.getElementById('plan-name');
+    var dateInput = document.getElementById('plan-date');
+    var notesInput = document.getElementById('plan-notes');
+    var stopsList = document.getElementById('stops-list');
+    var candidateList = document.getElementById('candidate-list');
+    var searchInput = document.getElementById('candidate-search');
+    var statusSelect = document.getElementById('candidate-status');
+    var citySelect = document.getElementById('candidate-city');
+    var sortSelect = document.getElementById('candidate-sort');
+    var inViewToggle = document.getElementById('candidate-in-view');
+    var saveBtn = document.getElementById('save-btn');
+    var saveError = document.getElementById('save-error');
+    var saveStatus = document.getElementById('save-status');
+
+    nameInput.value = initial.name;
+    dateInput.value = initial.planned_date;
+    notesInput.value = initial.notes;
+
+    // ---- helpers -------------------------------------------------------
+    function h(tag, attrs, children) {
+        var el = document.createElement(tag);
+        Object.keys(attrs || {}).forEach(function (k) {
+            if (k === 'text') el.textContent = attrs[k];
+            else if (k === 'class') el.className = attrs[k];
+            else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), attrs[k]);
+            else el.setAttribute(k, attrs[k]);
+        });
+        (children || []).forEach(function (c) { if (c) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+        return el;
+    }
+
+    function normalize(s) {
+        return (s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    }
+
+    function placeColor(r) { return r.visited ? '#198754' : '#0d6efd'; }
+
+    function locationText(r) {
+        if (r.is_pop_up) return 'Pop-up';
+        return [r.street_address, r.city].filter(Boolean).join(', ');
+    }
+
+    function markDirty() {
+        dirty = true;
+        saveStatus.textContent = 'Unsaved changes';
+    }
+
+    function stopIndex(restaurantId) {
+        for (var i = 0; i < stops.length; i++) if (stops[i].restaurant_id === restaurantId) return i;
+        return -1;
+    }
+
+    function stopPlaces() {
+        return stops.map(function (s) { return Object.assign({}, byId[s.restaurant_id], { notes: s.notes }); });
+    }
+
+    // ---- plan mutations ------------------------------------------------
+    function addStop(id) {
+        if (stopIndex(id) !== -1) return;
+        stops.push({ restaurant_id: id, notes: '' });
+        markDirty();
+        refresh();
+    }
+
+    function removeStop(i) {
+        stops.splice(i, 1);
+        markDirty();
+        refresh();
+    }
+
+    function moveStop(from, to) {
+        if (to < 0 || to >= stops.length || from === to) return;
+        var item = stops.splice(from, 1)[0];
+        stops.splice(to, 0, item);
+        markDirty();
+        refresh();
+    }
+
+    // ---- stops list ----------------------------------------------------
+    var dragFrom = null;
+
+    function renderStops() {
+        stopsList.innerHTML = '';
+        document.getElementById('stop-count').textContent = stops.length;
+        document.getElementById('stops-empty').classList.toggle('d-none', stops.length > 0);
+        var km = M.routeDistanceKm(stopPlaces());
+        document.getElementById('stop-distance').textContent = km > 0 ? '~' + M.formatKm(km) + ' total' : '';
+
+        stops.forEach(function (stop, i) {
+            var r = byId[stop.restaurant_id];
+            var notesField = h('input', {
+                type: 'text', class: 'form-control form-control-sm mt-1', maxlength: '500',
+                placeholder: 'Note (what to order, timing...)',
+                oninput: function () { stop.notes = this.value; markDirty(); },
+            });
+            notesField.value = stop.notes;
+
+            var li = h('li', { class: 'stop-row border rounded p-2 mb-2', draggable: 'true' }, [
+                h('div', { class: 'd-flex align-items-start gap-2' }, [
+                    h('span', { class: 'stop-num mt-1', text: String(i + 1) }),
+                    h('div', { class: 'flex-grow-1 min-w-0' }, [
+                        h('a', {
+                            href: '#', class: 'fw-semibold small text-decoration-none text-body d-block text-truncate', text: r.name,
+                            onclick: function (e) { e.preventDefault(); focusPlace(r.id); },
+                        }),
+                        h('div', { class: 'text-muted text-truncate', style: 'font-size:.75em', text: locationText(r) || ' ' }),
+                        M.hasCoords(r) ? null : h('div', { class: 'text-warning', style: 'font-size:.75em' }, [h('i', { class: 'bi bi-geo' }), ' No location — not on map']),
+                    ]),
+                    h('div', { class: 'btn-group btn-group-sm flex-shrink-0' }, [
+                        h('button', { type: 'button', class: 'btn btn-outline-secondary', title: 'Move up', onclick: function () { moveStop(i, i - 1); } }, [h('i', { class: 'bi bi-chevron-up' })]),
+                        h('button', { type: 'button', class: 'btn btn-outline-secondary', title: 'Move down', onclick: function () { moveStop(i, i + 1); } }, [h('i', { class: 'bi bi-chevron-down' })]),
+                        h('button', { type: 'button', class: 'btn btn-outline-danger', title: 'Remove', onclick: function () { removeStop(i); } }, [h('i', { class: 'bi bi-x-lg' })]),
+                    ]),
+                ]),
+                notesField,
+            ]);
+            if (i === 0) li.querySelector('[title="Move up"]').disabled = true;
+            if (i === stops.length - 1) li.querySelector('[title="Move down"]').disabled = true;
+
+            li.addEventListener('dragstart', function (e) {
+                if (e.target.tagName === 'INPUT') { e.preventDefault(); return; }
+                dragFrom = i;
+                li.classList.add('dragging');
+                e.dataTransfer.effectAllowed = 'move';
+            });
+            li.addEventListener('dragend', function () {
+                dragFrom = null;
+                li.classList.remove('dragging');
+                stopsList.querySelectorAll('.drop-target').forEach(function (el) { el.classList.remove('drop-target'); });
+            });
+            li.addEventListener('dragover', function (e) {
+                if (dragFrom === null) return;
+                e.preventDefault();
+                li.classList.add('drop-target');
+            });
+            li.addEventListener('dragleave', function () { li.classList.remove('drop-target'); });
+            li.addEventListener('drop', function (e) {
+                e.preventDefault();
+                if (dragFrom !== null) moveStop(dragFrom, i);
+            });
+            stopsList.appendChild(li);
+        });
+    }
+
+    // ---- candidates ----------------------------------------------------
+    (function buildCityOptions() {
+        var seen = {};
+        restaurants.forEach(function (r) {
+            var key = normalize(r.city);
+            if (!key) return;
+            if (!seen[key]) seen[key] = { label: r.city.trim(), count: 0 };
+            seen[key].count++;
+        });
+        Object.keys(seen).sort().forEach(function (key) {
+            citySelect.appendChild(h('option', { value: key, text: seen[key].label + ' (' + seen[key].count + ')' }));
+        });
+    }());
+
+    function matchesFilters(r) {
+        var status = statusSelect.value;
+        if (status === 'wishlist' && r.visited) return false;
+        if (status === 'visited' && !r.visited) return false;
+        if (citySelect.value && normalize(r.city) !== citySelect.value) return false;
+        var q = normalize(searchInput.value);
+        if (q && normalize([r.name, r.street_address, r.city, r.country].join(' ')).indexOf(q) === -1) return false;
+        return true;
+    }
+
+    function inMapView(r) {
+        if (!map || !M.hasCoords(r)) return false;
+        var bounds = map.getBounds();
+        return bounds ? bounds.contains({ lat: r.lat, lng: r.lng }) : true;
+    }
+
+    function lastLocatedStop() {
+        for (var i = stops.length - 1; i >= 0; i--) {
+            var r = byId[stops[i].restaurant_id];
+            if (M.hasCoords(r)) return r;
+        }
+        return null;
+    }
+
+    function filteredCandidates() {
+        return restaurants.filter(function (r) {
+            if (stopIndex(r.id) !== -1) return false;
+            if (!matchesFilters(r)) return false;
+            if (inViewToggle.checked && !inMapView(r)) return false;
+            return true;
+        });
+    }
+
+    function renderCandidates() {
+        var list = filteredCandidates();
+        var anchor = lastLocatedStop();
+        var distances = {};
+        var sort = sortSelect.value;
+        if (sort === 'nearby' && anchor) {
+            list.forEach(function (r) { distances[r.id] = M.hasCoords(r) ? M.haversineKm(anchor, r) : Infinity; });
+            list.sort(function (a, b) { return distances[a.id] - distances[b.id]; });
+        } else if (sort === 'excitement') {
+            list.sort(function (a, b) { return (b.max_excitement || 0) - (a.max_excitement || 0) || a.name.localeCompare(b.name); });
+        }
+
+        candidateList.innerHTML = '';
+        var summary = list.length + ' place' + (list.length === 1 ? '' : 's');
+        if (sort === 'nearby' && !anchor) summary += ' · add a located stop to sort by distance';
+        if (list.length > MAX_CANDIDATES) summary += ' · showing first ' + MAX_CANDIDATES;
+        document.getElementById('candidate-summary').textContent = summary;
+
+        list.slice(0, MAX_CANDIDATES).forEach(function (r) {
+            var meta = [];
+            var loc = locationText(r);
+            if (loc) meta.push(loc);
+            if (distances[r.id] !== undefined && distances[r.id] !== Infinity) meta.push(M.formatKm(distances[r.id]) + ' away');
+            if (!M.hasCoords(r) && !r.is_pop_up) meta.push('no location');
+
+            candidateList.appendChild(h('li', { class: 'candidate-row d-flex align-items-center gap-2 py-1 px-1 rounded', 'data-id': String(r.id) }, [
+                h('span', { class: 'place-dot', style: 'background:' + placeColor(r) }),
+                h('div', { class: 'flex-grow-1 min-w-0', style: 'cursor:pointer', onclick: function () { focusPlace(r.id); } }, [
+                    h('div', { class: 'small fw-medium text-truncate', text: r.name }),
+                    meta.length ? h('div', { class: 'text-muted text-truncate', style: 'font-size:.75em', text: meta.join(' · ') }) : null,
+                ]),
+                r.max_excitement ? h('span', { class: 'small text-muted flex-shrink-0', title: 'Top anticipated dish excitement' }, [h('i', { class: 'bi bi-fire text-danger' }), ' ' + r.max_excitement]) : null,
+                h('button', {
+                    type: 'button', class: 'btn btn-sm btn-outline-primary flex-shrink-0', title: 'Add to plan',
+                    onclick: function () { addStop(r.id); },
+                }, [h('i', { class: 'bi bi-plus-lg' })]),
+            ]));
+        });
+    }
+
+    // ---- map -----------------------------------------------------------
+    var map = null;
+    var info = null;
+    var route = null;
+    var candidateMarkers = {};
+
+    function infoContent(r, stopIdx) {
+        var children = [
+            h('div', { class: 'fw-semibold', text: (stopIdx !== -1 ? (stopIdx + 1) + '. ' : '') + r.name }),
+        ];
+        var loc = locationText(r);
+        if (loc) children.push(h('div', { class: 'small text-muted', text: loc }));
+        var badges = [h('span', { class: 'badge ' + (r.visited ? 'bg-success' : 'bg-primary'), text: r.visited ? 'Been There' : 'Want to Go' })];
+        if (r.max_excitement) badges.push(h('span', { class: 'small text-muted' }, [h('i', { class: 'bi bi-fire text-danger' }), ' ' + r.max_excitement + '/10']));
+        children.push(h('div', { class: 'd-flex gap-2 align-items-center my-1' }, badges));
+        var actions = [h('a', { href: r.url, target: '_blank', rel: 'noopener', class: 'btn btn-sm btn-link px-0', text: 'Details' })];
+        if (stopIdx === -1) {
+            actions.unshift(h('button', {
+                type: 'button', class: 'btn btn-sm btn-primary',
+                onclick: function () { addStop(r.id); info.close(); },
+            }, [h('i', { class: 'bi bi-plus-lg' }), ' Add as stop ' + (stops.length + 1)]));
+        } else {
+            actions.unshift(h('button', {
+                type: 'button', class: 'btn btn-sm btn-outline-danger',
+                onclick: function () { removeStop(stopIndex(r.id)); info.close(); },
+            }, [h('i', { class: 'bi bi-x-lg' }), ' Remove']));
+        }
+        children.push(h('div', { class: 'd-flex gap-2 align-items-center' }, actions));
+        return h('div', { style: 'min-width:180px' }, children);
+    }
+
+    function focusPlace(id) {
+        var r = byId[id];
+        candidateList.querySelectorAll('.focused').forEach(function (el) { el.classList.remove('focused'); });
+        var row = candidateList.querySelector('[data-id="' + id + '"]');
+        if (row) row.classList.add('focused');
+        if (!map || !M.hasCoords(r)) return;
+        var idx = stopIndex(id);
+        var marker = idx !== -1 ? route.markers[idx] : candidateMarkers[id];
+        if (!marker) return;
+        map.panTo(marker.getPosition());
+        if (map.getZoom() < 14) map.setZoom(14);
+        info.setContent(infoContent(r, idx));
+        info.open(map, marker);
+    }
+
+    function renderMap() {
+        if (!map) return;
+        route.set(stopPlaces());
+        restaurants.forEach(function (r) {
+            var marker = candidateMarkers[r.id];
+            if (marker) marker.setVisible(stopIndex(r.id) === -1 && matchesFilters(r));
+        });
+    }
+
+    function initMap() {
+        map = M.createMap(document.getElementById('planner-map'));
+        info = new google.maps.InfoWindow();
+        route = new M.RouteLayer(map, function (i) { focusPlace(stops[i].restaurant_id); });
+        restaurants.forEach(function (r) {
+            if (!M.hasCoords(r)) return;
+            var marker = new google.maps.Marker({
+                position: { lat: r.lat, lng: r.lng },
+                map: map,
+                title: r.name,
+                icon: {
+                    path: google.maps.SymbolPath.CIRCLE,
+                    scale: 7,
+                    fillColor: placeColor(r),
+                    fillOpacity: 0.9,
+                    strokeColor: '#ffffff',
+                    strokeWeight: 2,
+                },
+            });
+            marker.addListener('click', function () { focusPlace(r.id); });
+            candidateMarkers[r.id] = marker;
+        });
+        renderMap();
+        var places = stops.length ? stopPlaces() : restaurants.filter(matchesFilters);
+        M.fitTo(map, places);
+        map.addListener('idle', function () { if (inViewToggle.checked) renderCandidates(); });
+    }
+
+    function fitToFiltered() {
+        if (!map) return;
+        var visible = restaurants.filter(function (r) { return matchesFilters(r); });
+        M.fitTo(map, stopPlaces().concat(visible));
+    }
+
+    // ---- wiring --------------------------------------------------------
+    function refresh() {
+        renderStops();
+        renderCandidates();
+        renderMap();
+    }
+
+    var searchTimer = null;
+    searchInput.addEventListener('input', function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () { renderCandidates(); renderMap(); }, 150);
+    });
+    statusSelect.addEventListener('change', function () { renderCandidates(); renderMap(); });
+    citySelect.addEventListener('change', function () { renderCandidates(); renderMap(); fitToFiltered(); });
+    sortSelect.addEventListener('change', renderCandidates);
+    inViewToggle.addEventListener('change', renderCandidates);
+    [nameInput, dateInput, notesInput].forEach(function (el) { el.addEventListener('input', markDirty); });
+
+    window.addEventListener('beforeunload', function (e) {
+        if (dirty) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    saveBtn.addEventListener('click', function () {
+        saveError.classList.add('d-none');
+        if (!nameInput.value.trim()) {
+            saveError.textContent = 'Give the plan a name.';
+            saveError.classList.remove('d-none');
+            nameInput.focus();
+            return;
+        }
+        saveBtn.disabled = true;
+        saveStatus.textContent = 'Saving…';
+        fetch(SAVE_URL, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': document.querySelector('#csrf-holder [name=csrfmiddlewaretoken]').value,
+            },
+            body: JSON.stringify({
+                name: nameInput.value.trim(),
+                planned_date: dateInput.value,
+                notes: notesInput.value,
+                stops: stops,
+            }),
+        }).then(function (resp) {
+            return resp.json().catch(function () { return {}; }).then(function (data) {
+                if (!resp.ok) throw new Error(data.error || 'Could not save the plan (HTTP ' + resp.status + ').');
+                return data;
+            });
+        }).then(function (data) {
+            dirty = false;
+            window.location.href = data.url;
+        }).catch(function (err) {
+            saveBtn.disabled = false;
+            saveStatus.textContent = 'Unsaved changes';
+            saveError.textContent = err.message;
+            saveError.classList.remove('d-none');
+        });
+    });
+
+    refresh();
+    saveStatus.textContent = '';
+    if (MAPS_API_KEY) {
+        M.load(MAPS_API_KEY).then(initMap).catch(function () {
+            document.getElementById('planner-map').innerHTML =
+                '<div class="h-100 d-flex align-items-center justify-content-center text-muted">Google Maps failed to load.</div>';
+        });
+    }
+}());
+</script>
+{% endblock %}

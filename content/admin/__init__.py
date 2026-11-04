@@ -6,6 +6,7 @@ from .food_festival import FoodFestivalAdmin
 from .menu_item import MenuItemAdmin
 from .review import ReviewAdmin
 from .recipe import RecipeAdmin
+from .visit_plan import VisitPlanAdmin
 from .inlines import ImageInline, EncyclopediaTagInline
 
 __all__ = [
@@ -18,6 +19,7 @@ __all__ = [
     'MenuItemAdmin',
     'ReviewAdmin',
     'RecipeAdmin',
+    'VisitPlanAdmin',
     'ImageInline',
     'EncyclopediaTagInline',
 ]

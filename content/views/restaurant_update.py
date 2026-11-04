@@ -64,6 +64,7 @@ class RestaurantUpdateView(LoginRequiredMixin, View):
             with transaction.atomic():
                 restaurant.reviews.all().update(restaurant=target)
                 restaurant.dishes.all().update(restaurant=target)
+                restaurant.visit_plan_stops.all().update(restaurant=target)
                 _merge_menu_items(restaurant, target)
                 if restaurant.visited and not target.visited:
                     Restaurant.objects.filter(pk=target.pk).update(visited=True)

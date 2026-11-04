@@ -55,6 +55,14 @@ from .review_share_page import ReviewSharePageView
 from .review_share_draft_api import ReviewShareDraftApiView
 from .restaurant_dishes_api import RestaurantDishesApiView
 from .dish_reference_toggle_api import DishReferenceToggleApiView
+from .visit_plan import (
+    VisitPlanListView,
+    VisitPlanDetailView,
+    VisitPlanPlannerView,
+    VisitPlanCreateApiView,
+    VisitPlanUpdateApiView,
+    VisitPlanDeleteView,
+)
 
 __all__ = [
     'HomeView',
@@ -112,4 +120,10 @@ __all__ = [
     'ReviewShareDraftApiView',
     'RestaurantDishesApiView',
     'DishReferenceToggleApiView',
+    'VisitPlanListView',
+    'VisitPlanDetailView',
+    'VisitPlanPlannerView',
+    'VisitPlanCreateApiView',
+    'VisitPlanUpdateApiView',
+    'VisitPlanDeleteView',
 ]

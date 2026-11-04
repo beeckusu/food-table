@@ -16,4 +16,5 @@ from .review_dish import ReviewDish
 from .review_draft import ReviewDraft
 from .review_tag import ReviewTag
 from .tag import Tag
-__all__ = ['ApiUsageLog', 'Encyclopedia', 'EncyclopediaTag', 'EncyclopediaVersion', 'FoodFestival', 'Image', 'MenuItem', 'Recipe', 'RecipeTag', 'RecipeVersion', 'Restaurant', 'RestaurantDish', 'RestaurantDishReference', 'Review', 'ReviewDish', 'ReviewDraft', 'ReviewTag', 'Tag']
+from .visit_plan import VisitPlan, VisitPlanStop
+__all__ = ['ApiUsageLog', 'Encyclopedia', 'EncyclopediaTag', 'EncyclopediaVersion', 'FoodFestival', 'Image', 'MenuItem', 'Recipe', 'RecipeTag', 'RecipeVersion', 'Restaurant', 'RestaurantDish', 'RestaurantDishReference', 'Review', 'ReviewDish', 'ReviewDraft', 'ReviewTag', 'Tag', 'VisitPlan', 'VisitPlanStop']
