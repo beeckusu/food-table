@@ -208,6 +208,23 @@ def resolve_food_festival(festival_data, user):
     return festival, None
 
 
+def save_uploaded_image(obj, image_file, user, caption='', alt_text='', order=0):
+    """
+    Attach one file (an UploadedFile or ContentFile) to obj as an Image.
+    The single place review and dish photos get saved, whether they arrived
+    as base64 from the review modal or as multipart from the quick draft builder.
+    """
+    return Image.objects.create(
+        image=image_file,
+        content_type=ContentType.objects.get_for_model(obj),
+        object_id=obj.id,
+        uploaded_by=user,
+        caption=caption,
+        alt_text=alt_text,
+        order=order,
+    )
+
+
 def save_review_images(review, images_data, user):
     """
     Save base64-encoded images attached to the review itself. Each entry in
@@ -235,13 +252,7 @@ def save_review_images(review, images_data, user):
                 name=_build_image_filename('review', ext, original_filename)
             )
 
-            content_type = ContentType.objects.get_for_model(review)
-            Image.objects.create(
-                image=image_file,
-                content_type=content_type,
-                object_id=review.id,
-                uploaded_by=user,
-            )
+            save_uploaded_image(review, image_file, user)
         except Exception as e:
             logger.error("Error saving image for review %s: %s", review.id, e, exc_info=True)
             errors.append(f"A review photo failed to save: {e}")
@@ -274,14 +285,10 @@ def save_dish_images(review_dish, images_data, user):
                 name=_build_image_filename('dish', ext, original_filename)
             )
 
-            content_type = ContentType.objects.get_for_model(review_dish)
-            Image.objects.create(
-                image=image_file,
-                content_type=content_type,
-                object_id=review_dish.id,
-                uploaded_by=user,
+            save_uploaded_image(
+                review_dish, image_file, user,
                 caption=review_dish.dish_name,
-                alt_text=f'Photo of {review_dish.dish_name}'
+                alt_text=f'Photo of {review_dish.dish_name}',
             )
         except Exception as e:
             logger.error("Error saving dish image for dish %s: %s", review_dish.id, e, exc_info=True)

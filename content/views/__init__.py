@@ -50,6 +50,7 @@ from .encyclopedia_edit_api import EncyclopediaEditApiView
 from .encyclopedia_merge_api import EncyclopediaMergeApiView
 from .wishlist_bulk import WishlistBulkCreateApiView
 from .wishlist_bulk_page import WishlistBulkPageView
+from .review_quick_draft import ReviewQuickDraftPageView, ReviewQuickDraftCreateApiView
 from .instagram_preview_api import InstagramPreviewApiView
 from .review_share_page import ReviewSharePageView
 from .review_share_draft_api import ReviewShareDraftApiView
@@ -116,6 +117,8 @@ __all__ = [
     'EncyclopediaMergeApiView',
     'WishlistBulkCreateApiView',
     'WishlistBulkPageView',
+    'ReviewQuickDraftPageView',
+    'ReviewQuickDraftCreateApiView',
     'InstagramPreviewApiView',
     'ReviewSharePageView',
     'ReviewShareDraftApiView',

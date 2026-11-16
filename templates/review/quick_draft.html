@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Quick Review Drafts - Food Table{% endblock %}
+
+{% block extra_css %}
+<style>
+    .qd-drop { border: 2px dashed var(--bs-border-color); border-radius: .5rem; padding: 2rem; text-align: center; cursor: pointer; }
+    .qd-drop.qd-over { border-color: var(--bs-primary); background: var(--bs-primary-bg-subtle); }
+    .qd-tiles { display: flex; flex-wrap: wrap; gap: .5rem; min-height: 3rem; }
+    .qd-tile { position: relative; width: 96px; height: 96px; border-radius: .375rem; overflow: hidden; cursor: pointer; border: 3px solid transparent; }
+    .qd-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .qd-tile.qd-selected { border-color: var(--bs-primary); }
+    .qd-tile .qd-badge { position: absolute; left: 2px; bottom: 2px; font-size: .7rem; max-width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .qd-tile .qd-time { position: absolute; right: 2px; top: 2px; font-size: .65rem; }
+    .qd-group.qd-saved { opacity: .75; }
+    .qd-group.qd-saved .qd-tile { cursor: default; }
+    .pac-container { z-index: 1060 !important; }
+    .qd-results { position: absolute; z-index: 1050; width: 100%; max-height: 260px; overflow-y: auto; }
+    .qd-dish-thumbs { display: flex; gap: .25rem; flex-wrap: wrap; min-width: 48px; }
+    .qd-thumb { display: inline-block; border: 2px solid transparent; border-radius: .3rem; cursor: grab; }
+    .qd-thumb img { width: 44px; height: 44px; object-fit: cover; border-radius: .2rem; display: block; pointer-events: none; }
+    .qd-thumb.qd-selected { border-color: var(--bs-primary); }
+    .qd-tile { cursor: grab; }
+    .qd-tile img { pointer-events: none; }
+    .qd-dish-row { border-radius: .375rem; padding: .25rem 0; }
+    .qd-dish-handle { cursor: grab; font-size: 1.1rem; }
+    .qd-zone { border: 2px dashed var(--bs-border-color); border-radius: .375rem; padding: .4rem; text-align: center; font-size: .8rem; color: var(--bs-secondary-color); }
+    .qd-dragging .qd-zone { border-color: var(--bs-primary); }
+    /* drop position markers */
+    .qd-drop-into { outline: 2px dashed var(--bs-primary); outline-offset: 2px; background: var(--bs-primary-bg-subtle); }
+    .qd-tile.qd-drop-before, .qd-thumb.qd-drop-before { box-shadow: -4px 0 0 var(--bs-primary); }
+    .qd-tile.qd-drop-after, .qd-thumb.qd-drop-after { box-shadow: 4px 0 0 var(--bs-primary); }
+    .qd-dish-row.qd-drop-before { box-shadow: 0 -3px 0 var(--bs-primary); }
+    .qd-dish-row.qd-drop-after { box-shadow: 0 3px 0 var(--bs-primary); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-3">
+    <div class="col-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{% url 'content:review_list' %}">Reviews</a></li>
+                <li class="breadcrumb-item active">Quick Drafts</li>
+            </ol>
+        </nav>
+        <h1><i class="bi bi-images me-1"></i> Quick Review Drafts</h1>
+        <p class="text-muted mb-0">
+            Drop photos from several meals. They're grouped by when they were taken. Fix the groups, pick each restaurant,
+            give a quick rating, then select photos and press <kbd>D</kbd> (or <em>Make dish</em>) to turn them into a dish.
+            Drag photos between groups and dishes, or onto another photo to reorder; drag a dish by its
+            <i class="bi bi-grip-vertical"></i> handle to reorder dishes.
+            Each group is saved as a draft review you can finish later.
+        </p>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <div id="qdDrop" class="qd-drop">
+            <i class="bi bi-cloud-arrow-up fs-2 d-block"></i>
+            Drop photos here or click to choose
+            <input type="file" id="qdFileInput" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+            <label for="qdGap" class="small text-muted mb-0">New group when photos are more than</label>
+            <input type="number" id="qdGap" class="form-control form-control-sm" style="width:80px" min="5" step="5" value="90">
+            <span class="small text-muted">minutes apart</span>
+            <button type="button" id="qdRegroup" class="btn btn-sm btn-outline-secondary">Regroup unsaved photos</button>
+            <span id="qdUploadMsg" class="small text-danger"></span>
+        </div>
+    </div>
+</div>
+
+<div id="qdToolbar" class="sticky-top bg-body py-2 mb-3 border-bottom d-none flex-wrap align-items-center gap-2">
+    <span id="qdSelCount" class="small text-muted me-1">0 selected</span>
+    <button type="button" class="btn btn-sm btn-primary" data-action="make-dish" title="Make one dish from the selected photos (D)">
+        <i class="bi bi-egg-fried"></i> Make dish
+    </button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="unassign" title="Detach the selected photos from their dish">Unassign</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="new-group">New group from selection</button>
+    <select class="form-select form-select-sm w-auto" data-action="move-to"></select>
+    <select class="form-select form-select-sm w-auto" data-action="add-to-dish" disabled></select>
+    <button type="button" class="btn btn-sm btn-outline-danger" data-action="remove" title="Remove the selected photos">Remove</button>
+    <button type="button" class="btn btn-sm btn-link" data-action="clear">Clear selection</button>
+    <div class="ms-auto d-flex gap-2 align-items-center">
+        <span id="qdSaveMsg" class="small"></span>
+        <button type="button" id="qdSaveAll" class="btn btn-success btn-sm"><i class="bi bi-save"></i> Save all as drafts</button>
+    </div>
+</div>
+
+<div id="qdGroups"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    window.QUICK_DRAFT = {
+        createUrl: "{% url 'content:api_review_quick_draft_create' %}",
+        searchUrl: "{% url 'content:api_restaurant_search' %}",
+        mapsKey: "{{ google_maps_api_key|escapejs }}"
+    };
+</script>
+<script src="{% static 'js/places_autocomplete.js' %}"></script>
+<script src="{% static 'js/review_quick_draft.js' %}"></script>
+{% endblock %}
