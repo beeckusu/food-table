@@ -40,7 +40,11 @@ class ReviewQuickDraftPageViewTest(TestCase):
         self.assertTemplateUsed(response, 'review/quick_draft.html')
         self.assertContains(response, reverse('content:api_review_quick_draft_create'))
 
-    def test_navbar_link_staff_only(self):
+    def test_navbar_has_no_quick_draft_link(self):
+        self.client.login(username='staff', password='pw')
+        self.assertNotContains(self.client.get(reverse('content:restaurant_list')), self.url)
+
+    def test_review_list_links_quick_draft_staff_only(self):
         self.client.login(username='staff', password='pw')
         self.assertContains(self.client.get(reverse('content:review_list')), self.url)
         self.client.login(username='user', password='pw')
