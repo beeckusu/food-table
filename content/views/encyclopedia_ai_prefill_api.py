@@ -14,7 +14,7 @@ _SYSTEM_PROMPT = """You are an encyclopedia writer for a food blog. Given a dish
 
 - "name": The dish name as provided. Optionally add the native script in parentheses for well-known non-English dishes (e.g. "Dan Dan Noodles (担担面)").
 - "description": 2–4 paragraphs describing the dish's appearance, texture, flavours, and defining characteristics. Plain prose, no headers. Separate paragraphs with \\n\\n.
-- "similar_dishes_globally": A comma-separated list of 3–6 globally similar dishes (dish names only, e.g. "Ma Jiang Mian, Tantanmen, Xiao Mian").
+- "similar_dishes_globally": A comma-separated list of 3–6 globally similar dishes (dish names only, e.g. "Ma Jiang Mian, Tantanmen, Xiao Mian"). Never prefix a dish name with a nationality, culture, region, or ethnicity — write "Pelau Chicken", not "Trinidadian Pelau Chicken". Keep such a word only when it is an inseparable part of the dish's established name (e.g. "French Toast", "Peking Duck").
 - "cuisine_type": A single cuisine label (e.g. "Sichuan", "Japanese", "French", "Cantonese", "Korean", "Southern American"). Short and specific.
 - "dish_category": A single category noun (e.g. "Noodles", "Dessert", "Entrée", "Soup", "Appetizer", "Pastry", "Side dish", "Snack").
 - "region": A short place/time label only — no full sentences, 6 words or fewer (e.g. "Sichuan Province, China", "Late 19th century France", "Southern United States", "Northern China", "Korea, Joseon Dynasty").
@@ -33,6 +33,77 @@ _LIST_FIELD_SEPARATORS = {
     'popular_examples': '\n',
     'history': '\n',
 }
+
+
+# Culture/nationality/region words Claude sometimes prefixes onto similar-dish
+# names despite the prompt ("Trinidadian Pelau Chicken"). Stripped as a backstop
+# so the names match existing encyclopedia entries ("Pelau Chicken").
+_CULTURE_WORDS = {
+    'african', 'american', 'argentine', 'argentinian', 'austrian', 'bajan',
+    'balinese', 'bangladeshi', 'barbadian', 'basque', 'belgian', 'bengali',
+    'brazilian', 'british', 'burmese', 'cajun', 'cambodian', 'cantonese',
+    'caribbean', 'catalan', 'chilean', 'chinese', 'colombian', 'creole',
+    'cuban', 'czech', 'danish', 'dominican', 'dutch', 'ecuadorian', 'egyptian',
+    'english', 'ethiopian', 'filipino', 'finnish', 'french', 'fujianese',
+    'georgian', 'german', 'ghanaian', 'greek', 'guyanese', 'haitian',
+    'hainanese', 'hakka', 'hawaiian', 'hokkien', 'hunanese', 'hungarian',
+    'indian', 'indonesian', 'iranian', 'irish', 'israeli', 'italian',
+    'jamaican', 'japanese', 'jordanian', 'kenyan', 'korean', 'laotian',
+    'lebanese', 'malay', 'malaysian', 'mexican', 'middle eastern', 'moroccan',
+    'nepalese', 'nigerian', 'norwegian', 'okinawan', 'pakistani', 'palestinian',
+    'persian', 'peruvian', 'polish', 'portuguese', 'puerto rican', 'punjabi',
+    'russian', 'salvadoran', 'scandinavian', 'scottish', 'senegalese',
+    'shanghainese', 'sichuan', 'sichuanese', 'singaporean', 'somali',
+    'south african', 'spanish', 'sri lankan', 'swedish', 'swiss', 'syrian',
+    'szechuan', 'taiwanese', 'teochew', 'thai', 'tibetan', 'trinidadian',
+    'tunisian', 'turkish', 'ukrainian', 'uzbek', 'venezuelan', 'vietnamese',
+    'welsh', 'west african', 'west indian', 'yemeni', 'yunnanese',
+}
+# Optional directional qualifier that may precede a culture word ("South Indian").
+_DIRECTION_WORDS = r'(?:north|south|east|west|northern|southern|eastern|western|central)'
+_CULTURE_PREFIX_RE = re.compile(
+    r'^(?:' + _DIRECTION_WORDS + r'\s+)?(?:'
+    + '|'.join(sorted((re.escape(w).replace(r'\ ', r'\s+') for w in _CULTURE_WORDS), key=len, reverse=True))
+    + r')(?:-style)?\s+',
+    re.IGNORECASE,
+)
+# Dishes whose culture word is part of the established name, left untouched.
+_CULTURE_NAME_EXCEPTIONS = {
+    'french toast', 'french fries', 'french onion soup', 'swedish meatballs',
+    'scotch egg', 'irish stew', 'irish coffee', 'thai iced tea', 'greek salad',
+    'greek yogurt', 'spanish omelette', 'spanish rice', 'mexican rice',
+    'korean fried chicken', 'english muffin', 'belgian waffle', 'danish pastry',
+    'german chocolate cake', 'swiss roll', 'turkish delight', 'italian beef',
+    'cuban sandwich', 'hainanese chicken rice', 'singapore noodles',
+    'russian salad', 'polish sausage', 'welsh rarebit', 'scotch broth',
+}
+
+
+def strip_leading_culture(name):
+    """
+    Remove a leading culture/nationality word from a dish name
+    ("Trinidadian Pelau Chicken" -> "Pelau Chicken"), unless the word is part of
+    the dish's established name or nothing would be left.
+    """
+    name = name.strip()
+    if name.lower() in _CULTURE_NAME_EXCEPTIONS:
+        return name
+    stripped = _CULTURE_PREFIX_RE.sub('', name, count=1).strip()
+    return stripped or name
+
+
+def _clean_similar_dishes(value):
+    """Strip culture prefixes from each comma-separated dish and drop duplicates."""
+    if not isinstance(value, str):
+        return value
+    seen = set()
+    cleaned = []
+    for part in value.split(','):
+        dish = strip_leading_culture(part)
+        if dish and dish.lower() not in seen:
+            seen.add(dish.lower())
+            cleaned.append(dish)
+    return ', '.join(cleaned)
 
 
 def _is_staff(user):
@@ -107,5 +178,7 @@ class EncyclopediaAIPrefillApiView(View):
 
         if isinstance(fields, dict):
             fields = {key: _coerce_field(key, value) for key, value in fields.items()}
+            if 'similar_dishes_globally' in fields:
+                fields['similar_dishes_globally'] = _clean_similar_dishes(fields['similar_dishes_globally'])
 
         return JsonResponse({'success': True, 'fields': fields})
