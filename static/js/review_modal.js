@@ -42,6 +42,10 @@ document.addEventListener('DOMContentLoaded', function() {
     // Editing an existing review (set by openModalForEdit); null means create mode
     let editingReviewId = null;
 
+    // When the edit trigger has data-stay-on-page="true", saving reloads the
+    // current page instead of redirecting to the review's detail page.
+    let stayOnPageAfterSave = false;
+
     // What the review is about: 'restaurant' or 'food_festival'
     let targetType = 'restaurant';
 
@@ -87,6 +91,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const trigger = e.target.closest('.review-edit-trigger');
         if (trigger && trigger.dataset.reviewId) {
             e.preventDefault();
+            stayOnPageAfterSave = trigger.dataset.stayOnPage === 'true';
             openModalForEdit(trigger.dataset.reviewId);
         }
     });
@@ -94,6 +99,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Open modal (create mode)
     async function openModal() {
         editingReviewId = null;
+        stayOnPageAfterSave = false;
         document.getElementById('reviewModalLabel').textContent = 'Create New Review';
 
         // Check for existing drafts
@@ -1177,7 +1183,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 resetModal();
 
                 // Redirect to review detail page
-                if (result.review_url) {
+                if (result.review_url && !stayOnPageAfterSave) {
                     setTimeout(() => {
                         window.location.href = result.review_url;
                     }, 500);

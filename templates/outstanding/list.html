@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Outstanding Work - Food Table{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h1 class="mb-2">Outstanding Work</h1>
+        <p class="lead mb-3">Drafts to finish, dishes to score, and dishes to link to the encyclopedia</p>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="#drafts" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-pencil-square"></i> Draft reviews
+                <span class="badge bg-secondary ms-1">{{ draft_count }}</span>
+            </a>
+            <a href="#unrated" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-fire"></i> Awaiting a score
+                <span class="badge bg-secondary ms-1">{{ unrated_count }}</span>
+            </a>
+            <a href="#unlinked" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-link-45deg"></i> Unlinked dishes
+                <span class="badge bg-secondary ms-1">{{ unlinked_count }}</span>
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Draft Reviews -->
+<section id="drafts" class="mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h4 mb-0">Draft reviews <span class="text-muted fs-6">({{ draft_count }})</span></h2>
+        {% if draft_count > section_limit %}
+        <a href="{{ drafts_url }}" class="small">View all {{ draft_count }}</a>
+        {% endif %}
+    </div>
+    <div class="card shadow-sm">
+        {% if draft_reviews %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col">Review</th>
+                        <th scope="col" class="text-center">Visit date</th>
+                        <th scope="col" class="text-center d-none d-md-table-cell">Dishes</th>
+                        <th scope="col" class="text-center d-none d-md-table-cell">Rating</th>
+                        <th scope="col" class="text-center d-none d-lg-table-cell">Last edited</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for review in draft_reviews %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'content:review_detail' review.pk %}"
+                               class="fw-semibold text-decoration-none review-edit-trigger"
+                               data-review-id="{{ review.pk }}"
+                               data-stay-on-page="true"
+                               title="Edit in review modal">
+                                {% if review.restaurant %}{{ review.restaurant.name }}{% else %}{{ review.food_festival.name }}{% endif %}
+                            </a>
+                            <a href="{% url 'content:review_detail' review.pk %}" class="small text-muted ms-1" title="Open review page">
+                                <i class="bi bi-box-arrow-up-right"></i>
+                            </a>
+                            {% if review.title %}<div class="small text-muted">{{ review.title }}</div>{% endif %}
+                        </td>
+                        <td class="text-center">{{ review.visit_date|date:"Y-m-d" }}</td>
+                        <td class="text-center d-none d-md-table-cell">{{ review.dish_count }}</td>
+                        <td class="text-center d-none d-md-table-cell">{{ review.rating }}</td>
+                        <td class="text-center d-none d-lg-table-cell">{{ review.updated_at|date:"Y-m-d" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="card-body text-center text-muted py-4">
+            <i class="bi bi-check2-circle"></i> Nothing outstanding
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Anticipated dishes awaiting an excitement score -->
+<section id="unrated" class="mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h4 mb-0">Anticipated dishes awaiting a score <span class="text-muted fs-6">({{ unrated_count }})</span></h2>
+        {% if unrated_count > section_limit %}
+        <a href="{{ unrated_url }}" class="small">View all {{ unrated_count }}</a>
+        {% endif %}
+    </div>
+    <div class="card shadow-sm">
+        {% if unrated_dishes %}
+        {% include 'outstanding/_anticipated_table.html' with dishes=unrated_dishes %}
+        {% else %}
+        <div class="card-body text-center text-muted py-4">
+            <i class="bi bi-check2-circle"></i> Nothing outstanding
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Unlinked dishes -->
+<section id="unlinked" class="mb-5">
+    <h2 class="h4 mb-3">Unlinked dishes <span class="text-muted fs-6">({{ unlinked_count }})</span></h2>
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h3 class="h6 mb-0">Tried <span class="text-muted">({{ unlinked_tried_count }})</span></h3>
+        {% if unlinked_tried_count > section_limit %}
+        <a href="{{ unlinked_tried_url }}" class="small">View all {{ unlinked_tried_count }}</a>
+        {% endif %}
+    </div>
+    <div class="card shadow-sm mb-4">
+        {% if unlinked_tried %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col">Dish Name</th>
+                        <th scope="col" class="text-center">Link</th>
+                        <th scope="col" class="d-none d-md-table-cell">Restaurant</th>
+                        <th scope="col" class="text-center">Reviews</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for dish in unlinked_tried %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'content:review_detail' dish.latest_review_id %}" class="fw-semibold text-decoration-none text-dark">
+                                {{ dish.dish_name }}
+                            </a>
+                            <div class="d-md-none small text-muted">
+                                <i class="bi bi-shop"></i> {{ dish.restaurant.name }}
+                            </div>
+                        </td>
+                        <td class="text-center">
+                            {% include 'components/encyclopedia_link_badge.html' %}
+                        </td>
+                        <td class="d-none d-md-table-cell">
+                            <a href="{% url 'content:restaurant_detail' dish.restaurant.pk %}" class="text-decoration-none">
+                                {{ dish.restaurant.name }}
+                            </a>
+                        </td>
+                        <td class="text-center">{{ dish.review_count }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="card-body text-center text-muted py-4">
+            <i class="bi bi-check2-circle"></i> Nothing outstanding
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h3 class="h6 mb-0">Anticipated <span class="text-muted">({{ unlinked_anticipated_count }})</span></h3>
+        {% if unlinked_anticipated_count > section_limit %}
+        <a href="{{ unlinked_anticipated_url }}" class="small">View all {{ unlinked_anticipated_count }}</a>
+        {% endif %}
+    </div>
+    <div class="card shadow-sm">
+        {% if unlinked_anticipated %}
+        {% include 'outstanding/_anticipated_table.html' with dishes=unlinked_anticipated %}
+        {% else %}
+        <div class="card-body text-center text-muted py-4">
+            <i class="bi bi-check2-circle"></i> Nothing outstanding
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+{% include 'components/encyclopedia_link_modal.html' %}
+{% include 'components/lightbox_modal.html' %}
+{% include 'components/review_modal.html' %}
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdn.quilljs.com/1.3.7/quill.snow.css">
+<link rel="stylesheet" href="{% static 'css/review_dish_list.css' %}">
+<link rel="stylesheet" href="{% static 'css/review_modal.css' %}">
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
+<script src="{% static 'js/review_draft.js' %}"></script>
+<script src="{% static 'js/quill-editor.js' %}"></script>
+<script src="{% static 'js/encyclopedia_similar_dishes.js' %}"></script>
+<script src="{% static 'js/encyclopedia_ai_prefill.js' %}"></script>
+<script src="{% static 'js/review_dish_link.js' %}"></script>
+<script src="{% static 'js/dish_excitement.js' %}"></script>
+<script src="{% static 'js/review_modal.js' %}?v={% now "U" %}"></script>
+{% endblock %}

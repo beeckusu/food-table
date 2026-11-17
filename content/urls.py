@@ -42,6 +42,7 @@ urlpatterns = [
     path('plans/<int:pk>/', views.VisitPlanDetailView.as_view(), name='visit_plan_detail'),
     path('plans/<int:pk>/edit/', views.VisitPlanPlannerView.as_view(), name='visit_plan_edit'),
     path('plans/<int:pk>/delete/', views.VisitPlanDeleteView.as_view(), name='visit_plan_delete'),
+    path('outstanding/', views.OutstandingWorkView.as_view(), name='outstanding'),
     path('wishlist/add/', views.WishlistBulkPageView.as_view(), name='wishlist_bulk_add'),
     # API endpoints
     path('api/plans/', views.VisitPlanCreateApiView.as_view(), name='api_visit_plan_create'),
