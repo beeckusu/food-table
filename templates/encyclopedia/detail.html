@@ -21,6 +21,7 @@
 <script src="{% static 'js/encyclopedia_link.js' %}"></script>
 <script src="{% static 'js/encyclopedia_parent.js' %}"></script>
 <script src="{% static 'js/encyclopedia_merge.js' %}"></script>
+<script src="{% static 'js/encyclopedia_delete.js' %}"></script>
 <script src="{% static 'js/encyclopedia_edit.js' %}" defer></script>
 {% endif %}
 {% endblock %}
@@ -59,6 +60,10 @@
                 <button type="button" class="btn btn-outline-danger btn-sm" id="mergeEntryBtn"
                         title="Merge this duplicate into another entry">
                     <i class="bi bi-intersect"></i> Merge into…
+                </button>
+                <button type="button" class="btn btn-outline-danger btn-sm" id="deleteEntryBtn"
+                        title="Permanently delete this entry">
+                    <i class="bi bi-trash"></i> Delete
                 </button>
             </div>
             {% endif %}
@@ -424,6 +429,12 @@
      data-entry-slug="{{ entry.slug }}"
      data-set-parent-url="{% url 'content:api_encyclopedia_set_parent' entry.id %}"
      data-merge-url="{% url 'content:api_encyclopedia_merge' entry.id %}"
+     data-delete-url="{% url 'content:api_encyclopedia_delete' entry.id %}"
+     data-parent-name="{{ entry.parent.name|default:'' }}"
+     data-menu-item-count="{{ entry.menu_items.count }}"
+     data-wishlist-count="{{ entry.restaurant_dishes.count }}"
+     data-recipe-count="{{ entry.recipes.count }}"
+     data-child-count="{{ entry.children.count }}"
      data-search-url="{% url 'content:api_encyclopedia_search' %}"
      style="display: none;">
 </div>

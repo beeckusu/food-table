@@ -48,6 +48,7 @@ from .review_ai_rewrite_api import ReviewAIRewriteApiView
 from .encyclopedia_ai_prefill_api import EncyclopediaAIPrefillApiView
 from .encyclopedia_edit_api import EncyclopediaEditApiView
 from .encyclopedia_merge_api import EncyclopediaMergeApiView
+from .encyclopedia_delete_api import EncyclopediaDeleteApiView
 from .wishlist_bulk import WishlistBulkCreateApiView
 from .wishlist_bulk_page import WishlistBulkPageView
 from .review_quick_draft import ReviewQuickDraftPageView, ReviewQuickDraftCreateApiView
@@ -117,6 +118,7 @@ __all__ = [
     'EncyclopediaAIPrefillApiView',
     'EncyclopediaEditApiView',
     'EncyclopediaMergeApiView',
+    'EncyclopediaDeleteApiView',
     'WishlistBulkCreateApiView',
     'WishlistBulkPageView',
     'ReviewQuickDraftPageView',

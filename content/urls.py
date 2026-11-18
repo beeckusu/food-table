@@ -73,6 +73,7 @@ urlpatterns = [
     path('api/encyclopedia/ai-prefill/', views.EncyclopediaAIPrefillApiView.as_view(), name='api_encyclopedia_ai_prefill'),
     path('api/encyclopedia/<int:entry_id>/edit/', views.EncyclopediaEditApiView.as_view(), name='api_encyclopedia_edit'),
     path('api/encyclopedia/<int:entry_id>/merge/', views.EncyclopediaMergeApiView.as_view(), name='api_encyclopedia_merge'),
+    path('api/encyclopedia/<int:entry_id>/delete/', views.EncyclopediaDeleteApiView.as_view(), name='api_encyclopedia_delete'),
     path('api/wishlist/bulk/', views.WishlistBulkCreateApiView.as_view(), name='api_wishlist_bulk_create'),
     path('api/instagram/preview/', views.InstagramPreviewApiView.as_view(), name='api_instagram_preview'),
     path('api/reviews/<int:pk>/share-draft/', views.ReviewShareDraftApiView.as_view(), name='api_review_share_draft_save'),
