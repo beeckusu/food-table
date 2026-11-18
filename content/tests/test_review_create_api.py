@@ -5,6 +5,7 @@ from django.test import TestCase, Client
 from django.contrib.auth.models import User
 from django.urls import reverse
 
+from content.tests.utils import TempMediaMixin
 from content.models import Restaurant, Review, ReviewDish, RestaurantDish, Image
 
 # 1x1 transparent PNG
@@ -14,8 +15,9 @@ TINY_PNG_DATA_URL = (
 )
 
 
-class ReviewCreateApiViewTest(TestCase):
+class ReviewCreateApiViewTest(TempMediaMixin, TestCase):
     def setUp(self):
+        super().setUp()
         self.staff = User.objects.create_user('staff', password='pw', is_staff=True)
         self.client = Client()
         self.url = reverse('content:api_review_create')

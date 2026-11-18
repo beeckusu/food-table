@@ -8,6 +8,7 @@ from django.test import TestCase, Client
 from django.contrib.auth.models import User
 from django.urls import reverse
 
+from content.tests.utils import TempMediaMixin
 from content.models import Restaurant, Review, ReviewDish, RestaurantDish, Image, MenuItem
 
 # 1x1 transparent PNG
@@ -74,8 +75,9 @@ class ReviewEditDataApiViewTest(TestCase):
         self.assertTrue(response.json()['review']['is_draft'])
 
 
-class ReviewUpdateApiViewTest(TestCase):
+class ReviewUpdateApiViewTest(TempMediaMixin, TestCase):
     def setUp(self):
+        super().setUp()
         self.staff = User.objects.create_user('staff', password='pw', is_staff=True)
         self.restaurant = Restaurant.objects.create(name='Noodle House', visited=True)
         self.review = Review.objects.create(

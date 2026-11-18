@@ -1,4 +1,5 @@
 import json
+from django.conf import settings
 from django.test import TestCase, Client
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -176,9 +177,16 @@ class RestaurantListSearchTest(TestCase):
 
 class RestaurantDetailViewTest(TestCase):
     def setUp(self):
+        User.objects.create_user('viewer', password='pw')
         self.client = Client()
+        self.client.login(username='viewer', password='pw')
         self.restaurant = make_restaurant()
         self.url = reverse('content:restaurant_detail', kwargs={'pk': self.restaurant.pk})
+
+    def test_detail_requires_login(self):
+        response = Client().get(self.url)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response['Location'].startswith(settings.LOGIN_URL))
 
     def test_detail_renders(self):
         response = self.client.get(self.url)
