@@ -48,7 +48,8 @@
         <h1><i class="bi bi-images me-1"></i> Quick Review Drafts</h1>
         <p class="text-muted mb-0">
             Drop photos from several meals. They're grouped by when they were taken. Fix the groups, pick each restaurant,
-            give a quick rating, then select photos and press <kbd>D</kbd> (or <em>Make dish</em>) to turn them into a dish.
+            give a rating, then select photos and press <kbd>D</kbd> (or <em>Make dish</em>) to turn them into a dish,
+            or <kbd>G</kbd> (or <em>New group from selection</em>) to split them into their own group.
             Drag photos between groups and dishes, or onto another photo to reorder; drag a dish by its
             <i class="bi bi-grip-vertical"></i> handle to reorder dishes.
             Each group is saved as a draft review you can finish later.
@@ -79,7 +80,7 @@
         <i class="bi bi-egg-fried"></i> Make dish
     </button>
     <button type="button" class="btn btn-sm btn-outline-secondary" data-action="unassign" title="Detach the selected photos from their dish">Unassign</button>
-    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="new-group">New group from selection</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="new-group" title="Move the selected photos into a new group (G)">New group from selection</button>
     <select class="form-select form-select-sm w-auto" data-action="move-to"></select>
     <select class="form-select form-select-sm w-auto" data-action="add-to-dish" disabled></select>
     <button type="button" class="btn btn-sm btn-outline-danger" data-action="remove" title="Remove the selected photos">Remove</button>

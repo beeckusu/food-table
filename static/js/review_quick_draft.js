@@ -9,7 +9,6 @@
     'use strict';
 
     var CFG = window.QUICK_DRAFT;
-    var QUICK_RATINGS = [50, 60, 70, 80, 90];
 
     var photos = {};        // key -> {key, file, url, takenAt (ms)}
     var groups = [];        // see newGroup()
@@ -273,6 +272,10 @@
         render();
     }
 
+    function newGroupFromSelection() {
+        if (selectedInEditable().length) moveSelected(newGroup([]));
+    }
+
     function moveSelected(targetGroup) {
         placePhotos(selectedInEditable(), targetGroup, { area: 'group' });
     }
@@ -425,22 +428,28 @@
             '</div>';
     }
 
-    function ratingButtons(current, scope) {
-        return QUICK_RATINGS.map(function (r) {
-            return '<button type="button" class="btn btn-sm ' + (current === r ? 'btn-primary' : 'btn-outline-primary') +
-                '" data-rate="' + r + '" data-scope="' + scope + '">' + r + '</button>';
-        }).join('');
-    }
-
     function isEditingNew(g) { return !g.saved && g.restaurant && g.restaurant.mode === 'new'; }
 
     var nextRestaurantUid = 1;
+
+    // After "Add new restaurant", put the cursor in the Google lookup (pre-filled
+    // with the typed name) so suggestions come up on the next keystroke; fall back
+    // to the Name field when there's no lookup (no maps key / pop-up).
+    function focusNewRestaurant(g) {
+        var card = document.querySelector('[data-group-id="' + g.id + '"]');
+        if (!card) return;
+        var el = card.querySelector('[data-field="places-search"]') || card.querySelector('[data-field="new-name"]');
+        if (!el) return;
+        el.focus();
+        var n = el.value.length;
+        try { el.setSelectionRange(n, n); } catch (err) { /* not a text input */ }
+    }
 
     function newRestaurant(name) {
         return {
             mode: 'new', name: name || '', isPopUp: false, website: '',
             address: '', city: '', province: '', country: '', postalCode: '',
-            googlePlaceId: '', placesSessionUsed: false, _uid: nextRestaurantUid++
+            googlePlaceId: '', placesSessionUsed: false, placesQuery: name || '', _uid: nextRestaurantUid++
         };
     }
 
@@ -454,7 +463,7 @@
             '<div class="d-flex align-items-center mb-2"><span class="badge text-bg-warning me-2">New restaurant</span>' +
                 '<button type="button" class="btn btn-sm btn-link p-0 ms-auto" data-action="cancel-new-restaurant">back to search</button></div>' +
             (CFG.mapsKey && !r.isPopUp
-                ? '<div class="mb-2"><input type="text" class="form-control form-control-sm" data-field="places-search" placeholder="Look up on Google to fill in the address" autocomplete="off"></div>'
+                ? '<div class="mb-2"><input type="text" class="form-control form-control-sm" data-field="places-search" placeholder="Look up on Google to fill in the address" autocomplete="off" value="' + escapeHtml(r.placesQuery) + '"></div>'
                 : '') +
             '<div class="row g-2">' +
                 input('name', 'Name *', 'col-12 col-md-6') +
@@ -510,7 +519,6 @@
             '</div>' +
             '<div class="col-12 col-md"><input type="text" class="form-control form-control-sm" data-field="name" placeholder="Dish ' + (i + 1) + ' name" value="' + escapeHtml(d.name) + '"' + dis + '></div>' +
             '<div class="col-auto d-flex gap-1 align-items-center">' +
-                '<div class="btn-group">' + (g.saved ? '' : ratingButtons(d.rating, 'dish')) + '</div>' +
                 '<input type="number" class="form-control form-control-sm" style="width:70px" min="0" max="100" data-field="rating" placeholder="0-100" value="' + (d.rating == null ? '' : d.rating) + '"' + dis + '>' +
             '</div>' +
             '<div class="col-auto"><div class="input-group input-group-sm" style="width:110px"><span class="input-group-text">$</span>' +
@@ -541,7 +549,6 @@
                 '</div>' +
                 '<div class="d-flex flex-wrap align-items-center gap-2 mb-3">' +
                     '<label class="form-label small mb-0 me-1">Overall rating</label>' +
-                    '<div class="btn-group">' + (g.saved ? '' : ratingButtons(g.rating, 'group')) + '</div>' +
                     '<input type="number" class="form-control form-control-sm" style="width:80px" min="0" max="100" data-field="rating" placeholder="0-100" value="' + (g.rating == null ? '' : g.rating) + '"' + dis + '>' +
                 '</div>' +
                 '<div class="d-flex align-items-center gap-2 mb-2"><h6 class="mb-0">Dishes</h6>' +
@@ -745,7 +752,7 @@
             var a = btn.dataset.action;
             if (a === 'make-dish') makeDish();
             else if (a === 'unassign') unassignSelected();
-            else if (a === 'new-group') { if (selectedInEditable().length) moveSelected(newGroup([])); }
+            else if (a === 'new-group') newGroupFromSelection();
             else if (a === 'remove') removeSelected();
             else if (a === 'clear') { selected.clear(); renderSelection(); }
         });
@@ -766,13 +773,6 @@
             var g = findGroup(e.target);
             if (!g || g.saved) return;
 
-            var rate = e.target.closest('[data-rate]');
-            if (rate) {
-                var val = parseInt(rate.dataset.rate, 10);
-                if (rate.dataset.scope === 'dish') findDish(g, rate).rating = val; else g.rating = val;
-                render();
-                return;
-            }
             var pick = e.target.closest('[data-pick-id], [data-pick-new]');
             if (pick) {
                 g.restaurant = pick.dataset.pickNew != null
@@ -780,6 +780,7 @@
                     : { mode: 'search', id: parseInt(pick.dataset.pickId, 10), name: pick.dataset.pickName, address: pick.dataset.pickAddr };
                 g.error = '';
                 render();
+                if (pick.dataset.pickNew != null) focusNewRestaurant(g);
                 return;
             }
             var act = e.target.closest('[data-action]');
@@ -811,7 +812,7 @@
             var g = findGroup(e.target);
             if (!field || !g || g.saved) return;
             if (field === 'restaurant-search') { onRestaurantSearch(e.target, g); return; }
-            if (field === 'places-search') return;
+            if (field === 'places-search') { g.restaurant.placesQuery = e.target.value; return; }
             if (field.indexOf('new-') === 0) {
                 var prop = field.slice(4);
                 if (prop === 'isPopUp') { g.restaurant.isPopUp = e.target.checked; render(); return; }
@@ -834,21 +835,13 @@
             }
         });
 
-        // Refresh tile badges / quick-rating highlights in place (a full re-render
-        // here would swallow the click that caused the blur).
+        // Refresh tile badges in place (a full re-render here would swallow the
+        // click that caused the blur).
         container.addEventListener('input', function (e) {
             var f = e.target.dataset.field;
             var g = findGroup(e.target);
             if (!g) return;
-            if (f === 'rating') {
-                var scope = e.target.closest('[data-dish-id]') || e.target.parentNode;
-                var val = parseRating(e.target.value);
-                scope.querySelectorAll('[data-rate]').forEach(function (b) {
-                    var on = parseInt(b.dataset.rate, 10) === val;
-                    b.classList.toggle('btn-primary', on);
-                    b.classList.toggle('btn-outline-primary', !on);
-                });
-            } else if (f === 'name') {
+            if (f === 'name') {
                 var d = findDish(g, e.target);
                 var card = e.target.closest('[data-group-id]');
                 d.keys.forEach(function (k) {
@@ -865,7 +858,7 @@
             FoodTablePlaces.attach(e.target, CFG.mapsKey, function (place) {
                 var r = g.restaurant;
                 if (!r || r.mode !== 'new') return;
-                if (place.name) r.name = place.name;
+                if (place.name) { r.name = place.name; r.placesQuery = place.name; }
                 r.address = place.address; r.city = place.city; r.province = place.province;
                 r.country = place.country; r.postalCode = place.postalCode;
                 r.googlePlaceId = place.placeId;
@@ -1004,6 +997,7 @@
             var tag = (e.target.tagName || '').toLowerCase();
             if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
             if (e.key === 'd' || e.key === 'D') { e.preventDefault(); makeDish(); }
+            if (e.key === 'g' || e.key === 'G') { e.preventDefault(); newGroupFromSelection(); }
             if (e.key === 'Escape') { selected.clear(); renderSelection(); }
         });
 
