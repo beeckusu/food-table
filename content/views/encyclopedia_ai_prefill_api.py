@@ -76,7 +76,21 @@ _CULTURE_NAME_EXCEPTIONS = {
     'german chocolate cake', 'swiss roll', 'turkish delight', 'italian beef',
     'cuban sandwich', 'hainanese chicken rice', 'singapore noodles',
     'russian salad', 'polish sausage', 'welsh rarebit', 'scotch broth',
+    'french dip', 'italian sub', 'korean bbq', 'thai green tea',
+    'malaysian white coffee', 'basque burnt cheesecake',
 }
+
+
+def is_culture_name_exception(name):
+    """
+    True when the name is an established culture-named dish, or starts with one
+    ("Belgian Waffle with Meat Toppings" -> "belgian waffle").
+    """
+    lowered = ' '.join(name.lower().split())
+    return any(
+        lowered == exception or lowered.startswith(exception + ' ')
+        for exception in _CULTURE_NAME_EXCEPTIONS
+    )
 
 
 def strip_leading_culture(name):
@@ -86,7 +100,7 @@ def strip_leading_culture(name):
     the dish's established name or nothing would be left.
     """
     name = name.strip()
-    if name.lower() in _CULTURE_NAME_EXCEPTIONS:
+    if is_culture_name_exception(name):
         return name
     stripped = _CULTURE_PREFIX_RE.sub('', name, count=1).strip()
     return stripped or name

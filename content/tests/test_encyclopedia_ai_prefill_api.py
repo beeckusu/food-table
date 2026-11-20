@@ -39,6 +39,17 @@ class StripLeadingCultureTest(SimpleTestCase):
     def test_established_names_are_kept(self):
         self.assertEqual(strip_leading_culture('French Toast'), 'French Toast')
         self.assertEqual(strip_leading_culture('Swedish Meatballs'), 'Swedish Meatballs')
+        self.assertEqual(strip_leading_culture('Korean BBQ'), 'Korean BBQ')
+
+    def test_names_starting_with_established_name_are_kept(self):
+        self.assertEqual(strip_leading_culture('Italian Beef Sandwich'), 'Italian Beef Sandwich')
+        self.assertEqual(
+            strip_leading_culture('Belgian Waffle with Meat Toppings'),
+            'Belgian Waffle with Meat Toppings',
+        )
+
+    def test_established_name_prefix_needs_word_boundary(self):
+        self.assertEqual(strip_leading_culture('Italian Beefsteak'), 'Beefsteak')
 
 
 class CleanSimilarDishesTest(SimpleTestCase):
