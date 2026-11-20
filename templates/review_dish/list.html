@@ -24,6 +24,11 @@
                 </li>
             </ul>
             <div class="d-flex gap-2">
+                {% if user.is_staff and not is_anticipated %}
+                <button class="btn btn-outline-secondary" type="button" id="editModeToggle" aria-pressed="false">
+                    <i class="bi bi-pencil-square"></i> <span class="edit-mode-label">Edit ratings</span>
+                </button>
+                {% endif %}
                 <!-- Mobile Filter Button -->
                 <button class="btn btn-primary d-md-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#filterSidebar" aria-controls="filterSidebar">
                     <i class="bi bi-funnel"></i> Filters
@@ -203,7 +208,7 @@
                         {% if is_anticipated %}
                         {% include 'review_dish/_anticipated_row.html' %}
                         {% else %}
-                        <tr>
+                        <tr data-dish-id="{{ dish.pk }}">
                             <!-- Dish Name -->
                             <td>
                                 <div class="fw-semibold">
@@ -246,29 +251,21 @@
                                 {{ dish.review.restaurant.name }}
                             </td>
 
-                            <!-- Rating -->
-                            <td class="text-center">
-                                {% if dish.dish_rating is not None %}
-                                    <div class="d-flex align-items-center justify-content-center gap-1">
-                                        <i class="bi bi-star-fill text-warning"></i>
-                                        <span class="fw-semibold">{{ dish.dish_rating }}</span>
-                                    </div>
-                                    <!-- Visual rating bar -->
-                                    <div class="progress" style="height: 4px; width: 60px; margin: 2px auto 0;">
-                                        <div class="progress-bar
-                                            {% if dish.dish_rating >= 80 %}bg-success
-                                            {% elif dish.dish_rating >= 60 %}bg-info
-                                            {% elif dish.dish_rating >= 40 %}bg-warning
-                                            {% else %}bg-danger{% endif %}"
-                                            role="progressbar"
-                                            style="width: {{ dish.dish_rating }}%"
-                                            aria-valuenow="{{ dish.dish_rating }}"
-                                            aria-valuemin="0"
-                                            aria-valuemax="100">
-                                        </div>
-                                    </div>
-                                {% else %}
-                                    <span class="text-muted">—</span>
+                            <!-- Rating (staff can edit it inline in edit mode) -->
+                            <td class="text-center rating-cell">
+                                <div class="rating-display">
+                                    {% include 'review_dish/_rating_display.html' %}
+                                </div>
+                                {% if user.is_staff %}
+                                <div class="rating-edit d-none">
+                                    <input type="number" min="0" max="100" step="1" inputmode="numeric"
+                                           class="form-control form-control-sm rating-input mx-auto"
+                                           value="{{ dish.dish_rating|default_if_none:'' }}"
+                                           data-original="{{ dish.dish_rating|default_if_none:'' }}"
+                                           data-url="{% url 'content:api_dish_rating' dish.pk %}"
+                                           aria-label="Rating for {% if dish.dish_name %}{{ dish.dish_name }}{% elif dish.encyclopedia_entry %}{{ dish.encyclopedia_entry.name }}{% else %}unnamed dish{% endif %} (0-100)"
+                                           placeholder="—">
+                                </div>
                                 {% endif %}
                             </td>
 
@@ -405,6 +402,7 @@
 <script src="{% static 'js/encyclopedia_ai_prefill.js' %}"></script>
 <script src="{% static 'js/review_dish_link.js' %}"></script>
 <script src="{% static 'js/dish_excitement.js' %}"></script>
+<script src="{% static 'js/dish_rating_edit.js' %}"></script>
 <script>
 // Initialize noUiSlider for rating range
 document.addEventListener('DOMContentLoaded', function() {

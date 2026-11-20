@@ -35,6 +35,7 @@ from .dish_link_api import DishLinkApiView
 from .restaurant_dish_link_api import RestaurantDishLinkApiView
 from .restaurant_dish_excitement_api import RestaurantDishExcitementApiView
 from .restaurant_dish_notes_api import RestaurantDishNotesApiView
+from .review_dish_rating_api import ReviewDishRatingApiView
 from .dish_image_api import DishImageUploadApiView
 from .review_list import ReviewListView
 from .review_detail import ReviewDetailView
@@ -103,6 +104,7 @@ __all__ = [
     'RestaurantDishLinkApiView',
     'RestaurantDishExcitementApiView',
     'RestaurantDishNotesApiView',
+    'ReviewDishRatingApiView',
     'DishImageUploadApiView',
     'ReviewListView',
     'ReviewDetailView',

@@ -48,3 +48,13 @@ td a.text-dark:hover {
 .encyclopedia-badge-linked:active {
     transform: scale(0.95);
 }
+
+/* Rating edit mode (FT-207) */
+#dishesTable .rating-input {
+    width: 75px;
+    text-align: center;
+}
+
+#dishesTable.edit-mode .rating-cell {
+    background-color: rgba(var(--bs-warning-rgb), 0.08);
+}

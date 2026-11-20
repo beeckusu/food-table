@@ -1,0 +1,22 @@
+{% if dish.dish_rating is not None %}
+    <div class="d-flex align-items-center justify-content-center gap-1">
+        <i class="bi bi-star-fill text-warning"></i>
+        <span class="fw-semibold">{{ dish.dish_rating }}</span>
+    </div>
+    <!-- Visual rating bar -->
+    <div class="progress" style="height: 4px; width: 60px; margin: 2px auto 0;">
+        <div class="progress-bar
+            {% if dish.dish_rating >= 80 %}bg-success
+            {% elif dish.dish_rating >= 60 %}bg-info
+            {% elif dish.dish_rating >= 40 %}bg-warning
+            {% else %}bg-danger{% endif %}"
+            role="progressbar"
+            style="width: {{ dish.dish_rating }}%"
+            aria-valuenow="{{ dish.dish_rating }}"
+            aria-valuemin="0"
+            aria-valuemax="100">
+        </div>
+    </div>
+{% else %}
+    <span class="text-muted">—</span>
+{% endif %}

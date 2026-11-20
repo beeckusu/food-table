@@ -59,6 +59,7 @@ urlpatterns = [
     path('api/restaurant-dishes/<int:dish_id>/link/', views.RestaurantDishLinkApiView.as_view(), name='api_restaurant_dish_link'),
     path('api/restaurant-dishes/<int:dish_id>/excitement/', views.RestaurantDishExcitementApiView.as_view(), name='api_restaurant_dish_excitement'),
     path('api/restaurant-dishes/<int:dish_id>/notes/', views.RestaurantDishNotesApiView.as_view(), name='api_restaurant_dish_notes'),
+    path('api/dishes/<int:dish_id>/rating/', views.ReviewDishRatingApiView.as_view(), name='api_dish_rating'),
     path('api/dishes/<int:dish_id>/upload-image/', views.DishImageUploadApiView.as_view(), name='api_dish_image_upload'),
     path('api/dishes/<int:dish_id>/toggle-reference/', views.DishReferenceToggleApiView.as_view(), name='api_dish_toggle_reference'),
     path('api/restaurants/<int:pk>/dishes/', views.RestaurantDishesApiView.as_view(), name='api_restaurant_dishes'),
