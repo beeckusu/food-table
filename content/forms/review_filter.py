@@ -53,6 +53,7 @@ class ReviewFilterForm(forms.Form):
         ('date_asc', 'Date: Oldest First'),
         ('rating_desc', 'Rating: High to Low'),
         ('rating_asc', 'Rating: Low to High'),
+        ('dish_rating_desc', 'Top Dish Rating: High to Low'),
         ('name_asc', 'Restaurant: A-Z'),
         ('name_desc', 'Restaurant: Z-A'),
     ]

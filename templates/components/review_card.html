@@ -40,6 +40,11 @@
         <div class="mb-2">
             {{ review.rating|rating_to_stars }}
         </div>
+        {% if review.top_dish_name %}
+        <p class="card-text small text-muted mb-2 top-dish-rating" title="Highest-rated dish">
+            <i class="bi bi-trophy-fill text-warning"></i> Top dish: {{ review.top_dish_name }} &middot; {{ review.top_dish_rating }}
+        </p>
+        {% endif %}
         {% if review.notes %}
         <p class="card-text">
             {{ review.notes|striptags|truncatewords:15 }}

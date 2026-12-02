@@ -2,9 +2,9 @@ from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import ListView
 from django.http import QueryDict
-from django.db.models import F
+from django.db.models import F, OuterRef, Subquery
 from django.contrib.postgres.search import SearchQuery, SearchRank
-from content.models import Restaurant, Review
+from content.models import Restaurant, Review, ReviewDish
 from content.forms import ReviewFilterForm
 
 
@@ -64,6 +64,10 @@ class ReviewListView(LoginRequiredMixin, ListView):
         sort_mapping = {
             'rating_desc': ['-rating'],
             'rating_asc': ['rating'],
+            # Reviews with no rated dishes last; ties by overall rating, then newest
+            'dish_rating_desc': [
+                F('top_dish_rating').desc(nulls_last=True), '-rating', '-visit_date', '-entry_time',
+            ],
             'date_desc': ['-visit_date', '-entry_time'],
             'date_asc': ['visit_date', 'entry_time'],
             'name_asc': ['restaurant__name'],
@@ -215,6 +219,15 @@ class ReviewListView(LoginRequiredMixin, ListView):
         ).prefetch_related(
             'images',
             'review_dishes__images'
+        )
+
+        # Each review's highest-rated dish (subquery, so no row multiplication)
+        top_dishes = ReviewDish.objects.filter(
+            review=OuterRef('pk'), dish_rating__isnull=False
+        ).order_by('-dish_rating', 'pk')
+        queryset = queryset.annotate(
+            top_dish_rating=Subquery(top_dishes.values('dish_rating')[:1]),
+            top_dish_name=Subquery(top_dishes.values('menu_item__name')[:1]),
         )
 
         # Apply filters from cleaned_data (automatically validated)
