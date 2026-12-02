@@ -40,12 +40,18 @@ function createSimilarDishesController(options) {
         return selectedDishes;
     }
 
+    // Accent/case-insensitive key, so "Imam Bayildi" matches "Imam Bayıldı" the way
+    // the server's unaccent search and iexact duplicate check already do.
+    function nameKey(s) {
+        return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i').toLowerCase().trim();
+    }
+
     function resolveExactMatch(name) {
         return fetch(`${searchUrl}?q=${encodeURIComponent(name)}`)
             .then(r => r.json())
             .then(data => {
-                const match = data.results && data.results[0];
-                const isClose = match && match.name.toLowerCase() === name.toLowerCase();
+                const match = (data.results || []).find(r => nameKey(r.name) === nameKey(name));
+                const isClose = Boolean(match);
                 return isClose
                     ? { id: match.id, name: match.name, linked: true }
                     : { id: null, name, linked: false };
@@ -53,19 +59,43 @@ function createSimilarDishesController(options) {
             .catch(() => ({ id: null, name, linked: false }));
     }
 
+    // Creates placeholders for unlinked rows and returns the ids of every row.
+    // Each resolved row is flipped to linked as soon as its id is known, so a
+    // partial failure doesn't make a retry re-create (and 400 on) the placeholders
+    // that already succeeded. A name that already exists links to that entry.
     async function resolveIds(csrfToken) {
         if (selectedDishes.length === 0) return [];
-        return Promise.all(selectedDishes.map(async dish => {
-            if (dish.linked) return dish.id;
+
+        // One request per distinct name, so duplicate rows don't race each other.
+        const pendingByName = new Map();
+        selectedDishes.filter(d => !d.linked).forEach(dish => {
+            const key = nameKey(dish.name);
+            if (!pendingByName.has(key)) pendingByName.set(key, []);
+            pendingByName.get(key).push(dish);
+        });
+
+        const results = await Promise.allSettled([...pendingByName.values()].map(async rows => {
             const resp = await fetch('/api/encyclopedia/create-placeholder/', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-                body: JSON.stringify({ name: dish.name })
+                body: JSON.stringify({ name: rows[0].name })
             });
-            const result = await resp.json();
-            if (!resp.ok) throw new Error(result.error || 'Failed to create placeholder');
-            return result.entry.id;
+            const result = await resp.json().catch(() => ({}));
+            const entry = resp.ok ? result.entry : result.existing_entry;
+            if (!entry) throw new Error(`${rows[0].name}: ${result.error || 'failed to create placeholder'}`);
+            rows.forEach(row => {
+                row.id = entry.id;
+                row.name = entry.name;
+                row.linked = true;
+            });
         }));
+        renderRows();
+
+        const failures = results.filter(r => r.status === 'rejected').map(r => r.reason.message);
+        if (failures.length > 0) throw new Error(failures.join('; '));
+
+        // Drop rows that resolved to the same entry.
+        return [...new Set(selectedDishes.map(d => String(d.id)))];
     }
 
     function renderRows() {

@@ -43,10 +43,18 @@ class EncyclopediaQuickCreateApiView(View):
             if not name:
                 return JsonResponse({'error': 'Name is required'}, status=400)
 
-            # Check for duplicate name
-            if Encyclopedia.objects.filter(name__iexact=name).exists():
+            # Check for duplicate name. The existing entry is returned so callers
+            # resolving "unlinked" names can link to it instead of failing.
+            existing = Encyclopedia.objects.filter(name__iexact=name).first()
+            if existing:
                 return JsonResponse({
-                    'error': f'An encyclopedia entry with the name "{name}" already exists'
+                    'error': f'An encyclopedia entry with the name "{name}" already exists',
+                    'existing_entry': {
+                        'id': existing.id,
+                        'name': existing.name,
+                        'slug': existing.slug,
+                        'is_placeholder': existing.is_placeholder,
+                    },
                 }, status=400)
 
             # Generate slug

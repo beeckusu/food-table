@@ -610,7 +610,7 @@ document.addEventListener('DOMContentLoaded', function() {
             resolvedSimilarIds = await similarDishesController.resolveIds(csrfToken);
         } catch (err) {
             console.error('Placeholder creation error:', err);
-            createFormError.textContent = 'Failed to create placeholder entries for unlinked dishes';
+            createFormError.textContent = `Failed to create placeholder entries for unlinked dishes: ${err.message}`;
             createFormError.style.display = 'block';
             saveAndLinkBtn.disabled = false;
             saveAndLinkBtn.innerHTML = activeMode.saveButtonLabel;
