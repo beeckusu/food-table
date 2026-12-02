@@ -49,13 +49,6 @@
         {% if review.title %}
         <p class="lead text-muted mb-3">{{ review.title }}</p>
         {% endif %}
-        {% if tags %}
-        <div class="mb-3">
-            {% for tag_obj in tags %}
-            <span class="badge bg-primary me-1 mb-1">{{ tag_obj.tag }}</span>
-            {% endfor %}
-        </div>
-        {% endif %}
         <div class="mb-2">
             <span class="me-3">
                 <strong>Visited:</strong> {{ review.visit_date|date:"F d, Y" }}

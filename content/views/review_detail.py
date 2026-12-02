@@ -6,7 +6,7 @@ from content.models import Review
 class ReviewDetailView(LoginRequiredMixin, DetailView):
     """
     Detail view for a single restaurant or food-festival review.
-    Displays full review details including dishes, images, tags, and related reviews.
+    Displays full review details including dishes, images, and related reviews.
     """
     model = Review
     template_name = 'review/detail.html'
@@ -20,7 +20,7 @@ class ReviewDetailView(LoginRequiredMixin, DetailView):
         return queryset
 
     def get_context_data(self, **kwargs):
-        """Add additional context for dishes, images, tags, and related reviews."""
+        """Add additional context for dishes, images, and related reviews."""
         context = super().get_context_data(**kwargs)
         review = self.object
 
@@ -38,9 +38,6 @@ class ReviewDetailView(LoginRequiredMixin, DetailView):
 
         # Add images
         context['images'] = review.images.all()
-
-        # Add tags
-        context['tags'] = review.review_tags.all()
 
         # Add related reviews at the same target (excluding current review)
         if review.food_festival_id:

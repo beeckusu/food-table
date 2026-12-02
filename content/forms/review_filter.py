@@ -47,12 +47,6 @@ class ReviewFilterForm(forms.Form):
         widget=forms.Select(attrs={'class': 'form-select', 'id': 'restaurant'})
     )
 
-    # Tag filter (multi-select)
-    tags = forms.MultipleChoiceField(
-        required=False,
-        widget=forms.CheckboxSelectMultiple()
-    )
-
     # Sort parameter
     SORT_CHOICES = [
         ('date_desc', 'Date: Newest First'),
@@ -77,13 +71,12 @@ class ReviewFilterForm(forms.Form):
         })
     )
 
-    def __init__(self, *args, restaurant_choices=None, tag_choices=None, **kwargs):
+    def __init__(self, *args, restaurant_choices=None, **kwargs):
         """
-        Initialize form with dynamic choices for restaurant and tags.
+        Initialize form with dynamic restaurant choices.
 
         Args:
             restaurant_choices: List of (value, label) tuples for restaurant dropdown
-            tag_choices: List of (value, label) tuples for tag checkboxes
         """
         super().__init__(*args, **kwargs)
 
@@ -93,10 +86,6 @@ class ReviewFilterForm(forms.Form):
                 choices=[('', 'All Restaurants')] + restaurant_choices,
                 attrs={'class': 'form-select', 'id': 'restaurant'}
             )
-
-        # Set tag choices
-        if tag_choices:
-            self.fields['tags'].choices = tag_choices
 
         # Add relevance sort option if search is active
         if self.data and self.data.get('search'):

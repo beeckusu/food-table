@@ -2,9 +2,9 @@ from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import ListView
 from django.http import QueryDict
-from django.db.models import Count, F
+from django.db.models import F
 from django.contrib.postgres.search import SearchQuery, SearchRank
-from content.models import Restaurant, Review, ReviewTag
+from content.models import Restaurant, Review
 from content.forms import ReviewFilterForm
 
 
@@ -28,7 +28,6 @@ class ReviewListView(LoginRequiredMixin, ListView):
         """
         # Get dynamic choices
         restaurant_choices = [(r, r) for r in self._get_restaurant_options()]
-        tag_choices = [(t, t) for t in self._get_tag_options()]
 
         # Get GET data - use None if empty to create unbound form
         get_data = self.request.GET if self.request.GET else None
@@ -37,7 +36,6 @@ class ReviewListView(LoginRequiredMixin, ListView):
         form = ReviewFilterForm(
             get_data,
             restaurant_choices=restaurant_choices,
-            tag_choices=tag_choices
         )
 
         # Validate form (will populate cleaned_data)
@@ -98,12 +96,7 @@ class ReviewListView(LoginRequiredMixin, ListView):
             if key in exclude_filters:
                 continue
             if value:  # Only include non-empty values
-                if key == 'tags' and isinstance(value, list):
-                    # Handle multi-value tags parameter
-                    for tag in value:
-                        params.appendlist('tags', tag)
-                else:
-                    params[key] = str(value)
+                params[key] = str(value)
 
         # Remove page parameter if requested
         if exclude_page and 'page' in params:
@@ -185,33 +178,6 @@ class ReviewListView(LoginRequiredMixin, ListView):
                 'remove_url': f"?{remove_url}" if remove_url else "?"
             })
 
-        # Tags filter
-        if cleaned_data.get('tags'):
-            for tag in cleaned_data['tags']:
-                # Build URL that excludes this specific tag
-                remaining_tags = [t for t in cleaned_data['tags'] if t != tag]
-                params = QueryDict(mutable=True)
-
-                # Add all other filters
-                for key, value in cleaned_data.items():
-                    if key == 'tags':
-                        # Add only the remaining tags
-                        for remaining_tag in remaining_tags:
-                            params.appendlist('tags', remaining_tag)
-                    elif value and key != 'page':
-                        if isinstance(value, list):
-                            for v in value:
-                                params.appendlist(key, v)
-                        else:
-                            params[key] = str(value)
-
-                remove_url = params.urlencode()
-                active_filters.append({
-                    'label': 'Tag',
-                    'value': tag,
-                    'remove_url': f"?{remove_url}" if remove_url else "?"
-                })
-
         # Sort filter (only if not default)
         sort_value = cleaned_data.get('sort')
         if sort_value and sort_value != 'date_desc':
@@ -281,17 +247,6 @@ class ReviewListView(LoginRequiredMixin, ListView):
         if cleaned_data.get('date_to'):
             queryset = queryset.filter(visit_date__lte=cleaned_data['date_to'])
 
-        # Tag filter with AND logic
-        if cleaned_data.get('tags'):
-            selected_tags = cleaned_data['tags']
-            queryset = queryset.filter(
-                review_tags__tag__in=selected_tags
-            ).annotate(
-                tag_count=Count('review_tags', distinct=True)
-            ).filter(
-                tag_count=len(selected_tags)
-            )
-
         # Apply sorting
         has_search = bool(cleaned_data.get('search'))
         order_by_fields = self._get_sort_order(cleaned_data.get('sort'), has_search=has_search)
@@ -311,19 +266,6 @@ class ReviewListView(LoginRequiredMixin, ListView):
             .order_by('name')
         )
 
-    def _get_tag_options(self):
-        """
-        Get distinct tags for checkboxes.
-        Returns sorted list of unique tags from public reviews.
-        """
-        tags_qs = ReviewTag.objects.filter(review__is_private=False)
-        if not self.request.user.is_staff:
-            tags_qs = tags_qs.exclude(review__is_draft=True)
-        tags = tags_qs.values_list('tag', flat=True).distinct().order_by('tag')
-
-        # Filter out None and empty strings
-        return [t for t in tags if t]
-
     def get_context_data(self, **kwargs):
         """
         Add filter form and related data to template context.
@@ -341,7 +283,6 @@ class ReviewListView(LoginRequiredMixin, ListView):
 
         # Add dropdown options (still needed for custom rendering)
         context['restaurant_options'] = self._get_restaurant_options()
-        context['tag_options'] = self._get_tag_options()
 
         # Add active filters for badge display
         context['active_filters'] = self._get_active_filters()
