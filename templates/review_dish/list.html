@@ -384,6 +384,9 @@
 
 <!-- Include Encyclopedia Link Modal -->
 {% include 'components/encyclopedia_link_modal.html' %}
+
+<!-- Shared image lightbox: enlarges photos inside the review detail modal -->
+{% include 'components/lightbox_modal.html' %}
 {% endblock %}
 
 {% block extra_css %}
@@ -589,6 +592,11 @@ document.addEventListener('DOMContentLoaded', function() {
                         // Remove breadcrumb navigation
                         const breadcrumb = clonedContent.querySelector('nav[aria-label="breadcrumb"]');
                         if (breadcrumb) breadcrumb.remove();
+
+                        // Drop the review page's own modals and scripts: they would duplicate IDs
+                        // (e.g. #imageLightboxModal, #encyclopediaLinkModal) and never run via innerHTML.
+                        // This page's own lightbox include handles clicks on the copied photos.
+                        clonedContent.querySelectorAll('.modal, script, style').forEach(el => el.remove());
 
                         // Insert cleaned content into modal
                         modalContent.innerHTML = clonedContent.innerHTML;
