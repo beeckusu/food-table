@@ -15,6 +15,7 @@ No router ports are opened. Postgres, gunicorn and nginx listen on localhost onl
 | `setup.sh` | Provision the Pi (Postgres, nginx, Tailscale, venv, pm2). Re-runnable. |
 | `nginx.conf` | Serves photos and proxies everything else to gunicorn. |
 | `ecosystem.config.js` | pm2 definitions for the web app and, if its command exists, the Discord bot. |
+| `post-receive` | Git hook on the Pi that runs `deploy.sh` when `main` is pushed. |
 | `deploy.sh` | Pull `origin/main`, install, collectstatic, dump the DB, migrate, reload. |
 | `backup_from_pi.py` | Runs on the PC: pulls a database dump and new photos. |
 | `env.example` | Template for the Pi's `.env`. |
@@ -35,7 +36,19 @@ then `pm2 restart food-table-web`. If the Google Maps key is restricted by websi
 
 ## Deploy
 
-After pushing `main`:
+`git push` on `main` from the PC sends the code to GitHub and then to the Pi, which deploys it and prints
+the result in the terminal. Other branches don't deploy. If the Pi was unreachable, the GitHub push still
+goes through; run `git push` again when it's back. Merging on GitHub doesn't deploy by itself: pull, then push.
+
+One-time setup in the PC's checkout:
+
+```bash
+git config core.sshCommand 'ssh -i ~/.ssh/id_ed25519_raspberrypi'
+git remote set-url --push origin https://github.com/beeckusu/food-table.git
+git remote set-url --add --push origin ssh://beeckusu@raspberrypi.local/home/beeckusu/food-table.git
+```
+
+To deploy by hand (always deploys what's on GitHub):
 
 ```bash
 ssh -i ~/.ssh/id_ed25519_raspberrypi beeckusu@raspberrypi.local "bash ~/food-table/deploy/pi/deploy.sh"
