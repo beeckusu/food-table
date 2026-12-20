@@ -94,12 +94,21 @@ USE_TZ = True
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'static']
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
-# Media files — use Cloudflare R2 when configured, local filesystem for dev
+# File storage backends. Django 5.1 removed DEFAULT_FILE_STORAGE / STATICFILES_STORAGE
+# and silently ignores them, so backends must be configured here.
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
+if not DEBUG:
+    # Needs the manifest written by collectstatic, so production only
+    STORAGES['staticfiles']['BACKEND'] = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+
+# Media files — use Cloudflare R2 when configured, local filesystem otherwise (dev and the Pi)
 _r2_bucket = env('CLOUDFLARE_R2_BUCKET_NAME', default='')
 if _r2_bucket and not DEBUG:
-    DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
+    STORAGES['default']['BACKEND'] = 'storages.backends.s3.S3Storage'
     AWS_STORAGE_BUCKET_NAME = _r2_bucket
     AWS_S3_ENDPOINT_URL = env('CLOUDFLARE_R2_ENDPOINT_URL', default='')
     AWS_ACCESS_KEY_ID = env('CLOUDFLARE_R2_ACCESS_KEY_ID', default='')
@@ -109,7 +118,7 @@ if _r2_bucket and not DEBUG:
     AWS_S3_FILE_OVERWRITE = False  # Append a suffix on name collisions instead of overwriting
     MEDIA_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/' if AWS_S3_CUSTOM_DOMAIN else f'{AWS_S3_ENDPOINT_URL}/{_r2_bucket}/'
 else:
-    MEDIA_ROOT = BASE_DIR / 'media'
+    MEDIA_ROOT = env('MEDIA_ROOT', default=str(BASE_DIR / 'media'))
     MEDIA_URL = '/media/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
@@ -123,6 +132,15 @@ if env.bool('USE_HTTPS', default=False):
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 31536000  # 1 year
+
+# Behind a TLS-terminating proxy (Tailscale Funnel on the Pi), the request reaching
+# gunicorn is plain HTTP; trust the proxy's X-Forwarded-Proto so SECURE_SSL_REDIRECT doesn't
+# loop. Only enable when gunicorn is bound to localhost and the proxy is the sole way in.
+if env.bool('BEHIND_HTTPS_PROXY', default=False):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Django 4+ checks the Origin header on POSTs; list the public site, e.g. https://food.example.com
+CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[])
 
 # Confluence API settings
 CONFLUENCE_EMAIL = env('CONFLUENCE_EMAIL', default=None)
