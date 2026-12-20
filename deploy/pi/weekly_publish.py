@@ -3,12 +3,13 @@
 Weekly job on the PC: back up the Pi, publish local content to it, then back it up again.
 
 Publishing is skipped if the first backup fails or sync_to_pi.py --auto finds it isn't clearly safe.
-Skips and failures are sent to Discord through Abigail (~/repos/abigail) and logged.
+The result is sent to Discord through Abigail (~/repos/abigail) and logged.
 
 Windows Task Scheduler runs an installed copy from ~/FoodTableBackups, next to backup_from_pi.py, so
 it still runs and reports problems whatever branch the repo is on.
 """
 
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -60,6 +61,19 @@ def publish():
     return run([python, REPO / 'sync_to_pi.py', '--auto'], REPO, 3600)
 
 
+def summary(output):
+    """What changed, from sync_to_pi.py's photo count and its local/Pi row comparison."""
+    lines = []
+    for table, name in (('review', 'Reviews'), ('restaurant', 'Restaurants'), ('encyclopedia', 'Encyclopedia entries')):
+        m = re.search(rf'^\s*content_{table}\s+(\d+)\s+(\d+)', output, re.MULTILINE)
+        if m and m[1] != m[2]:
+            lines.append(f'- {name}: {m[2]} -> {m[1]}')
+    m = re.search(r'^Photos to send: (\d+)', output, re.MULTILINE)
+    if m and m[1] != '0':
+        lines.append(f'- Photos sent: {m[1]}')
+    return '\n'.join(lines) or 'No new reviews, restaurants, entries or photos; any edits are included.'
+
+
 def main():
     if not backup():
         notify(f'Weekly backup failed, so I skipped publishing. Is the Pi on? Details: {LOG}')
@@ -72,10 +86,10 @@ def main():
         notify(f'The weekly publish failed. Details: {LOG}\n{output[-500:]}')
         log(output)
         return 1
-    log('published local content to the live site')
     if not backup():
-        notify(f'Published, but the backup afterwards failed. Details: {LOG}')
+        notify(f'Published local content to the live site, but the backup afterwards failed. Details: {LOG}\n{summary(output)}')
         return 1
+    notify(f'Published local content to the live site and backed it up.\n{summary(output)}')
     return 0
 
 

@@ -16,7 +16,7 @@ No router ports are opened. Postgres, gunicorn and nginx listen on localhost onl
 | `post-receive` | Git hook on the Pi that runs `deploy.sh` when `main` is pushed. |
 | `deploy.sh` | Pull `origin/main`, install, collectstatic, dump the DB, migrate, reload. |
 | `backup_from_pi.py` | Runs on the PC: pulls a database dump and new photos. |
-| `weekly_publish.py` | Runs on the PC every week: backup, publish, backup. Reports problems on Discord. |
+| `weekly_publish.py` | Runs on the PC every week: backup, publish, backup. Reports the result on Discord. |
 | `env.example` | Template for the Pi's `.env`. |
 
 ## Provision
@@ -69,7 +69,7 @@ The Pi runs from an SD card, so the PC copy is the safety net. On Sundays at 8 P
 `sync_to_pi.py --auto`, and backs up again. Docker Desktop must be open for the publish.
 
 The publish is skipped if the backup fails, the local database isn't running, migrations differ, or the live
-content changed since the last publish. Skips and failures are sent to Discord through Abigail
+content changed since the last publish. The result is sent to Discord through Abigail either way
 (`~/repos/abigail`). If the live site changed, copy over what you need, then run `python sync_to_pi.py`.
 
 Both scripts run as installed copies in `C:\Users\<you>\FoodTableBackups`, next to the backups and
