@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Runs on the Pi when the PC pushes to ~/food-table.git: deploys if main was updated.
+# The PC's `git push` goes to GitHub first, then here; deploy.sh pulls from GitHub.
+while read -r _old new ref; do
+    [ "$ref" = refs/heads/main ] || continue
+    echo "Deploying to the live site..."
+    # Git sets GIT_DIR etc. for hooks, which would confuse the git commands in deploy.sh
+    unset $(git rev-parse --local-env-vars)
+    if flock -o "$HOME/.food-table-deploy.lock" bash "$HOME/food-table/deploy/pi/deploy.sh" > "$HOME/food-table-deploy.log" 2>&1 \
+        && [ "$(git -C "$HOME/food-table" rev-parse HEAD)" = "$new" ] \
+        && curl -sf -o /dev/null --retry 10 --retry-delay 2 --retry-connrefused --retry-all-errors \
+            -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/accounts/login/; then
+        echo "Live: ${new:0:7}"
+    else
+        echo "*** DEPLOY FAILED. Last lines of ~/food-table-deploy.log on the Pi:"
+        tail -n 15 "$HOME/food-table-deploy.log"
+    fi
+done
+exit 0

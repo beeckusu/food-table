@@ -86,5 +86,9 @@ sudo rm -f /etc/nginx/sites-enabled/default   # would listen on port 80 for the 
 sudo nginx -t
 sudo systemctl reload-or-restart nginx
 
+log "Deploy on push"
+[ -d "$HOME/food-table.git" ] || git init -q --bare -b main "$HOME/food-table.git"
+ln -sf "$APP_DIR/deploy/pi/post-receive" "$HOME/food-table.git/hooks/post-receive"
+
 log "Done. Check: pm2 status; curl -sI http://127.0.0.1:8080/"
 echo "Public access: sudo tailscale up --hostname=food-table && sudo tailscale funnel --bg 8080"
