@@ -3,17 +3,11 @@ from django.db.models import Count, Max, Min
 from django.urls import reverse
 from django.views.generic import TemplateView
 
-from content.models import MenuItem, RestaurantDish, Review
+from content.models import MenuItem, Review
 
 
 def draft_reviews():
     return Review.objects.filter(is_draft=True)
-
-
-def unrated_anticipated_dishes():
-    return RestaurantDish.objects.filter(
-        status=RestaurantDish.STATUS_WISHLIST, excitement__isnull=True
-    )
 
 
 def unlinked_tried_menu_items():
@@ -23,17 +17,11 @@ def unlinked_tried_menu_items():
     ).distinct()
 
 
-def unlinked_anticipated_dishes():
-    return RestaurantDish.objects.filter(
-        status=RestaurantDish.STATUS_WISHLIST, encyclopedia_entry__isnull=True
-    )
-
-
 class OutstandingWorkView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
     """
-    Staff-only overview of data that still needs attention: draft reviews,
-    anticipated dishes with no excitement score, and dishes not yet linked to
-    the encyclopedia. Each section is capped and links to the full filtered list.
+    Staff-only overview of data that still needs attention: draft reviews and
+    reviewed dishes not yet linked to the encyclopedia. Each section is capped
+    and links to the full filtered list.
     """
     template_name = 'outstanding/list.html'
     SECTION_LIMIT = 25
@@ -71,12 +59,9 @@ class OutstandingWorkView(LoginRequiredMixin, UserPassesTestMixin, TemplateView)
         context = super().get_context_data(**kwargs)
         limit = self.SECTION_LIMIT
         dishes_url = reverse('content:review_dish_list')
-        anticipated_related = ('restaurant', 'food_festival', 'encyclopedia_entry')
 
         drafts = draft_reviews()
-        unrated = unrated_anticipated_dishes()
         unlinked_tried = unlinked_tried_menu_items()
-        unlinked_anticipated = unlinked_anticipated_dishes()
 
         context.update({
             'section_limit': limit,
@@ -88,30 +73,9 @@ class OutstandingWorkView(LoginRequiredMixin, UserPassesTestMixin, TemplateView)
             'draft_count': drafts.count(),
             'drafts_url': reverse('content:review_list'),
 
-            'unrated_dishes': (
-                unrated.select_related(*anticipated_related)
-                .prefetch_related('references')
-                .order_by('-created_at')[:limit]
-            ),
-            'unrated_count': unrated.count(),
-            'unrated_url': f"{dishes_url}?dish_kind=anticipated&excitement_status=unrated",
-
             'unlinked_tried': self._unlinked_tried_rows(),
             'unlinked_tried_count': unlinked_tried.count(),
             'unlinked_tried_url': f"{dishes_url}?link_status=unlinked",
-
-            'unlinked_anticipated': (
-                unlinked_anticipated.select_related(*anticipated_related)
-                .prefetch_related('references')
-                .order_by('-created_at')[:limit]
-            ),
-            'unlinked_anticipated_count': unlinked_anticipated.count(),
-            'unlinked_anticipated_url': f"{dishes_url}?dish_kind=anticipated&link_status=unlinked",
         })
-        context['unlinked_count'] = (
-            context['unlinked_tried_count'] + context['unlinked_anticipated_count']
-        )
-        context['total_count'] = (
-            context['draft_count'] + context['unrated_count'] + context['unlinked_count']
-        )
+        context['total_count'] = context['draft_count'] + context['unlinked_tried_count']
         return context

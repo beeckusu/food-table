@@ -46,7 +46,7 @@ class OutstandingWorkAccessTest(TestCase):
         response = client.get(self.url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context['total_count'], 0)
-        self.assertContains(response, 'Nothing outstanding', count=4)
+        self.assertContains(response, 'Nothing outstanding', count=2)
 
     def test_nav_link_only_for_staff(self):
         client = Client()
@@ -79,33 +79,10 @@ class OutstandingWorkContentTest(TestCase):
         self.assertEqual(list(context['draft_reviews']), [draft])
         self.assertEqual(context['draft_count'], 1)
 
-    def test_lists_only_unrated_wishlist_dishes(self):
-        unrated = RestaurantDish.objects.create(restaurant=self.restaurant, dish_name='Gyoza')
-        RestaurantDish.objects.create(restaurant=self.restaurant, dish_name='Ramen', excitement=7)
-        RestaurantDish.objects.create(
-            restaurant=self.restaurant, dish_name='Bao', status=RestaurantDish.STATUS_HAD,
-        )
-
-        context = self.get_context()
-        self.assertEqual(list(context['unrated_dishes']), [unrated])
-        self.assertEqual(context['unrated_count'], 1)
-        self.assertEqual(
-            context['unrated_url'],
-            reverse('content:review_dish_list') + '?dish_kind=anticipated&excitement_status=unrated',
-        )
-
-    def test_lists_unlinked_anticipated_dishes(self):
-        unlinked = RestaurantDish.objects.create(restaurant=self.restaurant, dish_name='Gyoza')
-        RestaurantDish.objects.create(
-            restaurant=self.restaurant, dish_name='Tonkotsu', encyclopedia_entry=self.entry,
-        )
-        RestaurantDish.objects.create(
-            restaurant=self.restaurant, dish_name='Bao', status=RestaurantDish.STATUS_HAD,
-        )
-
-        context = self.get_context()
-        self.assertEqual(list(context['unlinked_anticipated']), [unlinked])
-        self.assertEqual(context['unlinked_anticipated_count'], 1)
+    def test_anticipated_dishes_are_not_outstanding(self):
+        RestaurantDish.objects.create(restaurant=self.restaurant, dish_name='Gyoza')
+        self.assertEqual(self.get_context()['total_count'], 0)
+        self.assertNotContains(self.client.get(reverse('content:outstanding')), 'Gyoza')
 
     def test_unlinked_tried_lists_each_menu_item_once(self):
         unlinked = MenuItem.objects.create(restaurant=self.restaurant, name='Shoyu Ramen')
@@ -129,7 +106,6 @@ class OutstandingWorkContentTest(TestCase):
         self.assertEqual(row['review_count'], 2)
         self.assertEqual(row['latest_review_id'], second.id)
         self.assertEqual(context['unlinked_tried_count'], 1)
-        self.assertEqual(context['unlinked_count'], 1)
 
     def test_unlinked_tried_badge_targets_review_dish_link_api(self):
         item = MenuItem.objects.create(restaurant=self.restaurant, name='Shoyu Ramen')
@@ -142,14 +118,14 @@ class OutstandingWorkContentTest(TestCase):
 
     def test_sections_are_capped_but_counts_are_full(self):
         limit = OutstandingWorkView.SECTION_LIMIT
-        RestaurantDish.objects.bulk_create([
-            RestaurantDish(restaurant=self.restaurant, dish_name=f'Dish {i}')
-            for i in range(limit + 3)
-        ])
+        review = make_review(self.restaurant, self.staff)
+        for i in range(limit + 3):
+            item = MenuItem.objects.create(restaurant=self.restaurant, name=f'Dish {i}')
+            ReviewDish.objects.create(review=review, menu_item=item)
 
         context = self.get_context()
-        self.assertEqual(len(context['unrated_dishes']), limit)
-        self.assertEqual(context['unrated_count'], limit + 3)
+        self.assertEqual(len(context['unlinked_tried']), limit)
+        self.assertEqual(context['unlinked_tried_count'], limit + 3)
         response = self.client.get(reverse('content:outstanding'))
         self.assertContains(response, f'View all {limit + 3}')
 

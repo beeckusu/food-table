@@ -7,19 +7,15 @@
 <div class="row mb-4">
     <div class="col-12">
         <h1 class="mb-2">Outstanding Work</h1>
-        <p class="lead mb-3">Drafts to finish, dishes to score, and dishes to link to the encyclopedia</p>
+        <p class="lead mb-3">Drafts to finish and dishes to link to the encyclopedia</p>
         <div class="d-flex flex-wrap gap-2">
             <a href="#drafts" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-pencil-square"></i> Draft reviews
                 <span class="badge bg-secondary ms-1">{{ draft_count }}</span>
             </a>
-            <a href="#unrated" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-fire"></i> Awaiting a score
-                <span class="badge bg-secondary ms-1">{{ unrated_count }}</span>
-            </a>
             <a href="#unlinked" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-link-45deg"></i> Unlinked dishes
-                <span class="badge bg-secondary ms-1">{{ unlinked_count }}</span>
+                <span class="badge bg-secondary ms-1">{{ unlinked_tried_count }}</span>
             </a>
         </div>
     </div>
@@ -79,36 +75,15 @@
     </div>
 </section>
 
-<!-- Anticipated dishes awaiting an excitement score -->
-<section id="unrated" class="mb-5">
-    <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h4 mb-0">Anticipated dishes awaiting a score <span class="text-muted fs-6">({{ unrated_count }})</span></h2>
-        {% if unrated_count > section_limit %}
-        <a href="{{ unrated_url }}" class="small">View all {{ unrated_count }}</a>
-        {% endif %}
-    </div>
-    <div class="card shadow-sm">
-        {% if unrated_dishes %}
-        {% include 'outstanding/_anticipated_table.html' with dishes=unrated_dishes %}
-        {% else %}
-        <div class="card-body text-center text-muted py-4">
-            <i class="bi bi-check2-circle"></i> Nothing outstanding
-        </div>
-        {% endif %}
-    </div>
-</section>
-
 <!-- Unlinked dishes -->
 <section id="unlinked" class="mb-5">
-    <h2 class="h4 mb-3">Unlinked dishes <span class="text-muted fs-6">({{ unlinked_count }})</span></h2>
-
     <div class="d-flex justify-content-between align-items-center mb-2">
-        <h3 class="h6 mb-0">Tried <span class="text-muted">({{ unlinked_tried_count }})</span></h3>
+        <h2 class="h4 mb-0">Unlinked dishes <span class="text-muted fs-6">({{ unlinked_tried_count }})</span></h2>
         {% if unlinked_tried_count > section_limit %}
         <a href="{{ unlinked_tried_url }}" class="small">View all {{ unlinked_tried_count }}</a>
         {% endif %}
     </div>
-    <div class="card shadow-sm mb-4">
+    <div class="card shadow-sm">
         {% if unlinked_tried %}
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
@@ -151,22 +126,6 @@
         </div>
         {% endif %}
     </div>
-
-    <div class="d-flex justify-content-between align-items-center mb-2">
-        <h3 class="h6 mb-0">Anticipated <span class="text-muted">({{ unlinked_anticipated_count }})</span></h3>
-        {% if unlinked_anticipated_count > section_limit %}
-        <a href="{{ unlinked_anticipated_url }}" class="small">View all {{ unlinked_anticipated_count }}</a>
-        {% endif %}
-    </div>
-    <div class="card shadow-sm">
-        {% if unlinked_anticipated %}
-        {% include 'outstanding/_anticipated_table.html' with dishes=unlinked_anticipated %}
-        {% else %}
-        <div class="card-body text-center text-muted py-4">
-            <i class="bi bi-check2-circle"></i> Nothing outstanding
-        </div>
-        {% endif %}
-    </div>
 </section>
 
 {% include 'components/encyclopedia_link_modal.html' %}
@@ -187,6 +146,5 @@
 <script src="{% static 'js/encyclopedia_similar_dishes.js' %}?v={% now "U" %}"></script>
 <script src="{% static 'js/encyclopedia_ai_prefill.js' %}"></script>
 <script src="{% static 'js/review_dish_link.js' %}?v={% now "U" %}"></script>
-<script src="{% static 'js/dish_excitement.js' %}"></script>
 <script src="{% static 'js/review_modal.js' %}?v={% now "U" %}"></script>
 {% endblock %}
