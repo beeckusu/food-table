@@ -15,6 +15,10 @@ Usage:
     python sync_to_pi.py --media-only # Photos only
     python sync_to_pi.py --dry-run    # Show what would change
     python sync_to_pi.py --yes        # Don't ask for confirmation
+    python sync_to_pi.py --auto       # Unattended: skip (exit code 3) unless it is clearly safe
+
+Each publish records a fingerprint of the live content on the Pi. --auto skips if the live content
+has changed since, so nothing added or edited on the live site is overwritten unseen.
 """
 
 import argparse
@@ -29,17 +33,55 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 MEDIA_DIR = BASE_DIR / 'media'
 PI_MEDIA = '/var/lib/food-table/media'
+PUBLISHED = '.food-table-published.json'  # in the Pi's home directory
+EXIT_SKIPPED = 3
 SSH = ['ssh', '-i', str(Path.home() / '.ssh' / 'id_ed25519_raspberrypi'), '-o', 'BatchMode=yes',
        '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=15', 'beeckusu@raspberrypi.local']
 
 DJANGO_SETUP = """\
-import json, os, sys
+import json, os, pathlib, sys
 os.environ['DJANGO_SETTINGS_MODULE'] = 'config.settings'
 sys.path.insert(0, os.getcwd())
 import django
 django.setup()
 from django.apps import apps
-models = apps.get_app_config('content').get_models(include_auto_created=True)
+from django.db import connection, transaction
+from django.db.migrations.loader import MigrationLoader
+models = list(apps.get_app_config('content').get_models(include_auto_created=True))
+
+# Row count and content hash per table, over the baseline's columns if given
+def fingerprint(baseline=None):
+    result = {}
+    quote = connection.ops.quote_name
+    with connection.cursor() as cursor:
+        for table in sorted(m._meta.db_table for m in models):
+            if table == 'content_apiusagelog':
+                continue  # the live site logs its own API calls; not content
+            present = sorted(c.name for c in connection.introspection.get_table_description(cursor, table))
+            columns = (baseline or {}).get(table, {}).get('columns', present)
+            if not set(columns) <= set(present):
+                result[table] = {'columns': present, 'rows': -1, 'hash': 'columns changed'}
+                continue
+            row = ', '.join(quote(c) for c in columns)
+            cursor.execute(f"select count(*), md5(coalesce(string_agg(h, '' order by h), '')) "
+                           f"from (select md5(row({row})::text) as h from {quote(table)}) as hashed")
+            rows, digest = cursor.fetchone()
+            result[table] = {'columns': columns, 'rows': rows, 'hash': digest}
+    return result
+"""
+
+STATE_SCRIPT = DJANGO_SETUP + """\
+path = pathlib.Path.home() / 'PUBLISHED_FILE'
+baseline = json.loads(path.read_text()) if path.exists() else None
+loader = MigrationLoader(connection)
+print(json.dumps({
+    # Only ones that still exist: the local database also remembers some renamed long ago
+    'migrations': sorted(n for a, n in loader.applied_migrations.keys() & loader.disk_migrations.keys()
+                         if a == 'content'),
+    'rows': sum(m._base_manager.count() for m in models),
+    'baseline': baseline,
+    'now': fingerprint(baseline),
+}))
 """
 
 COUNT_SCRIPT = DJANGO_SETUP + """\
@@ -49,12 +91,13 @@ print(json.dumps({m._meta.db_table: m._base_manager.count() for m in models}))
 # TRUNCATE without CASCADE: refuses to run if a table outside `content` ever points into it
 LOAD_SCRIPT = DJANGO_SETUP + """\
 from django.core.management import call_command
-from django.db import connection, transaction
 tables = ', '.join(connection.ops.quote_name(m._meta.db_table) for m in models)
 with transaction.atomic():
     with connection.cursor() as cursor:
         cursor.execute(f'TRUNCATE {tables}')
     call_command('loaddata', DUMP_PATH)
+    published = json.dumps(fingerprint())
+(pathlib.Path.home() / 'PUBLISHED_FILE').write_text(published)
 """
 
 
@@ -71,6 +114,39 @@ def pi_python(script, **kwargs):
 def local_env():
     # An empty DATABASE_URL makes settings.py use the local DB_* values
     return {**os.environ, 'DATABASE_URL': '', 'PYTHONUTF8': '1'}
+
+
+def reason_to_skip():
+    """Why an unattended publish isn't safe right now, or None."""
+    state = STATE_SCRIPT.replace('PUBLISHED_FILE', PUBLISHED)
+    local = subprocess.run([sys.executable, '-c', state], cwd=BASE_DIR, env=local_env(), capture_output=True)
+    if local.returncode != 0:
+        if b'OperationalError' in local.stderr:
+            return "The local database isn't running. Open Docker Desktop."
+        error = local.stderr.decode(errors='replace').strip().splitlines() or ['unknown error']
+        return f"Couldn't read the local database: {error[-1]}"
+    local = json.loads(local.stdout)
+    pi = json.loads(pi_python(state, stdout=subprocess.PIPE).stdout)
+
+    if local['migrations'] != pi['migrations']:
+        return 'The PC and the live site have different database migrations. Push and deploy the code first.'
+    if pi['baseline'] is None:
+        return 'Nothing has been published with this script yet. Run sync_to_pi.py by hand once.'
+    changes = []
+    for table in sorted(pi['baseline'].keys() | pi['now'].keys()):
+        before, now = pi['baseline'].get(table), pi['now'].get(table)
+        if not before:
+            if now['rows']:
+                changes.append(f"- {table}: new table with {now['rows']} rows")
+        elif not now or now['hash'] != before['hash']:
+            rows = now['rows'] if now else 'gone'
+            changes.append(f"- {table}: edited" if rows == before['rows']
+                           else f"- {table}: {before['rows']} rows -> {rows}")
+    if changes:
+        return 'The live site was changed since the last publish:\n' + '\n'.join(changes)
+    if local['rows'] < pi['rows'] * 0.8:
+        return f"The local database looks too small: {local['rows']} rows, but the live site has {pi['rows']}."
+    return None
 
 
 def compare_counts():
@@ -100,7 +176,7 @@ def sync_db():
             '-f ~/food-table-predeploy/$(date -u +%Y%m%d_%H%M%S).dump '
             '&& ls -1t ~/food-table-predeploy/*.dump | tail -n +11 | xargs -r rm --')
         print('  Replacing content on the Pi...')
-        pi_python(LOAD_SCRIPT.replace('DUMP_PATH', repr(remote)))
+        pi_python(LOAD_SCRIPT.replace('DUMP_PATH', repr(remote)).replace('PUBLISHED_FILE', PUBLISHED))
     finally:
         ssh(f"rm -f '{remote}'")
 
@@ -133,7 +209,14 @@ def main():
     only.add_argument('--media-only', action='store_true')
     p.add_argument('--dry-run', action='store_true')
     p.add_argument('--yes', action='store_true', help='skip the confirmation')
+    p.add_argument('--auto', action='store_true', help='unattended: publish only if clearly safe')
     args = p.parse_args()
+
+    if args.auto:
+        reason = reason_to_skip()
+        if reason:
+            print(reason)
+            sys.exit(EXIT_SKIPPED)
 
     names = [] if args.db_only else missing_media()
     if not args.db_only:
@@ -144,7 +227,7 @@ def main():
     if args.dry_run:
         print('Dry run: nothing changed.')
         return
-    if not args.media_only and not args.yes and input('Replace the live content? [y/N] ').strip().lower() != 'y':
+    if not args.media_only and not (args.yes or args.auto) and input('Replace the live content? [y/N] ').strip().lower() != 'y':
         sys.exit('Cancelled; nothing changed.')
 
     # Photos first, so content never points at a photo that isn't there yet

@@ -3,7 +3,7 @@
 ```
 Internet ──HTTPS──> Tailscale Funnel ──> nginx 127.0.0.1:8080 ─┬─> /media/  photos on disk
                                                                └─> gunicorn 127.0.0.1:8000 ──> Postgres 16 (localhost)
-PC ──SSH, daily──> database dump + new photos
+PC ──SSH, weekly──> back up, publish local content, back up again
 ```
 
 No router ports are opened. Postgres, gunicorn and nginx listen on localhost only.
@@ -16,6 +16,7 @@ No router ports are opened. Postgres, gunicorn and nginx listen on localhost onl
 | `post-receive` | Git hook on the Pi that runs `deploy.sh` when `main` is pushed. |
 | `deploy.sh` | Pull `origin/main`, install, collectstatic, dump the DB, migrate, reload. |
 | `backup_from_pi.py` | Runs on the PC: pulls a database dump and new photos. |
+| `weekly_publish.py` | Runs on the PC every week: backup, publish, backup. Reports problems on Discord. |
 | `env.example` | Template for the Pi's `.env`. |
 
 ## Provision
@@ -63,10 +64,17 @@ about a minute while it loads. If there are new migrations, deploy first.
 
 ## Backups
 
-The Pi runs from an SD card, so the PC copy is the safety net. Windows Task Scheduler runs an installed
-copy of `backup_from_pi.py` daily ("Food Table Pi backup"), writing to `C:\Users\<you>\FoodTableBackups`.
-Check `backup.log` there. The last 60 dumps are kept; photos are never deleted from the backup.
-After editing the script, copy it to that folder again.
+The Pi runs from an SD card, so the PC copy is the safety net. On Sundays at 8 PM, Windows Task Scheduler
+("Food Table Pi backup") runs `weekly_publish.py`: it backs up the Pi, publishes local content with
+`sync_to_pi.py --auto`, and backs up again. Docker Desktop must be open for the publish.
+
+The publish is skipped if the backup fails, the local database isn't running, migrations differ, or the live
+content changed since the last publish. Skips and failures are sent to Discord through Abigail
+(`~/repos/abigail`). If the live site changed, copy over what you need, then run `python sync_to_pi.py`.
+
+Both scripts run as installed copies in `C:\Users\<you>\FoodTableBackups`, next to the backups and
+`backup.log`; copy them there again after editing. The last 60 dumps are kept; photos are never deleted
+from the backup.
 
 Restore:
 
