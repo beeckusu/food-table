@@ -41,8 +41,14 @@ After pushing `main`:
 ssh -i ~/.ssh/id_ed25519_raspberrypi beeckusu@raspberrypi.local "bash ~/food-table/deploy/pi/deploy.sh"
 ```
 
-Each deploy first saves a dump in `~/food-table-predeploy` on the Pi (last 10 kept).
+Each deploy and content sync first saves a dump in `~/food-table-predeploy` on the Pi (last 10 kept).
 Logs: `pm2 logs food-table-web`.
+
+## Publish local content
+
+`python sync_to_pi.py` on the PC replaces the live content with the local database's and sends new
+photos. It shows a comparison and asks first; `--dry-run` only compares. The live site may stall for
+about a minute while it loads. If there are new migrations, deploy first.
 
 ## Backups
 
