@@ -9,7 +9,7 @@ set -euo pipefail
 
 APP_DIR="${APP_DIR:-$HOME/food-table}"
 REPO_URL="${REPO_URL:-https://github.com/beeckusu/food-table.git}"
-PG_VERSION=16          # must be >= Neon's server version (16) so pg_dump/pg_restore work
+PG_VERSION=16
 DB_NAME=foodtable
 DB_USER=foodtable
 

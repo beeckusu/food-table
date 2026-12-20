@@ -63,7 +63,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-# Database — use DATABASE_URL (Neon) only in production; always use local DB_* vars in dev
+# Database — use DATABASE_URL only in production; always use local DB_* vars in dev
 if env('DATABASE_URL', default=None) and not DEBUG:
     DATABASES = {'default': env.db('DATABASE_URL')}
 else:
@@ -105,21 +105,9 @@ if not DEBUG:
     # Needs the manifest written by collectstatic, so production only
     STORAGES['staticfiles']['BACKEND'] = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
-# Media files — use Cloudflare R2 when configured, local filesystem otherwise (dev and the Pi)
-_r2_bucket = env('CLOUDFLARE_R2_BUCKET_NAME', default='')
-if _r2_bucket and not DEBUG:
-    STORAGES['default']['BACKEND'] = 'storages.backends.s3.S3Storage'
-    AWS_STORAGE_BUCKET_NAME = _r2_bucket
-    AWS_S3_ENDPOINT_URL = env('CLOUDFLARE_R2_ENDPOINT_URL', default='')
-    AWS_ACCESS_KEY_ID = env('CLOUDFLARE_R2_ACCESS_KEY_ID', default='')
-    AWS_SECRET_ACCESS_KEY = env('CLOUDFLARE_R2_SECRET_ACCESS_KEY', default='')
-    AWS_S3_CUSTOM_DOMAIN = env('CLOUDFLARE_R2_CUSTOM_DOMAIN', default='')
-    AWS_QUERYSTRING_AUTH = False  # Use public URLs, not presigned URLs
-    AWS_S3_FILE_OVERWRITE = False  # Append a suffix on name collisions instead of overwriting
-    MEDIA_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/' if AWS_S3_CUSTOM_DOMAIN else f'{AWS_S3_ENDPOINT_URL}/{_r2_bucket}/'
-else:
-    MEDIA_ROOT = env('MEDIA_ROOT', default=str(BASE_DIR / 'media'))
-    MEDIA_URL = '/media/'
+# Media files — local disk; nginx serves them in production
+MEDIA_ROOT = env('MEDIA_ROOT', default=str(BASE_DIR / 'media'))
+MEDIA_URL = '/media/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -148,7 +136,7 @@ CONFLUENCE_API_TOKEN = env('CONFLUENCE_API_TOKEN', default=None)
 CONFLUENCE_SITE_URL = env('CONFLUENCE_SITE_URL', default='https://gavinlu.atlassian.net')
 
 # Without this, Django's default logging only emails ADMINS (unconfigured here) on
-# unhandled exceptions, so 500s in production leave no trace in Render's log output.
+# unhandled exceptions, so 500s in production leave no trace in the pm2 logs.
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,

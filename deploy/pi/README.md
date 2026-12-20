@@ -1,7 +1,5 @@
 # Hosting Food Table on the Raspberry Pi
 
-Replaces Render (web), Neon (Postgres) and Cloudflare R2 (photos).
-
 ```
 Internet ──HTTPS──> Tailscale Funnel ──> nginx 127.0.0.1:8080 ─┬─> /media/  photos on disk
                                                                └─> gunicorn 127.0.0.1:8000 ──> Postgres 16 (localhost)
