@@ -43,21 +43,13 @@ def _round_or_none(value, digits=None):
     return round(value, digits) if value is not None else None
 
 
-def _visible_reviews(user):
-    """Reviews the user may see: never private ones, and drafts only for staff."""
-    reviews = Review.objects.filter(is_private=False)
-    if not user.is_staff:
-        reviews = reviews.exclude(is_draft=True)
-    return reviews
-
-
 def _with_review_ratings(restaurants, user):
     """Annotate best/average review rating and review count from reviews the user may see.
 
     Subqueries rather than joined aggregates, so other annotations that join
     dishes don't multiply the review rows and skew the average.
     """
-    per_restaurant = _visible_reviews(user).filter(restaurant=OuterRef('pk')).order_by().values('restaurant')
+    per_restaurant = Review.objects.visible_to(user).filter(restaurant=OuterRef('pk')).order_by().values('restaurant')
 
     def aggregate(expr):
         return Subquery(per_restaurant.annotate(v=expr).values('v')[:1])
@@ -196,7 +188,7 @@ class VisitPlanPlaceDishesApiView(LoginRequiredMixin, View):
         # Had dishes come from reviews (with ratings), plus dishes ticked off without a review
         rated = (
             ReviewDish.objects
-            .filter(review__in=_visible_reviews(request.user).filter(restaurant=restaurant))
+            .filter(review__in=Review.objects.visible_to(request.user).filter(restaurant=restaurant))
             .values('menu_item__name', 'menu_item__name_key')
             .annotate(best=Max('dish_rating'), avg=Avg('dish_rating'), times=Count('pk'))
         )
@@ -209,7 +201,11 @@ class VisitPlanPlaceDishesApiView(LoginRequiredMixin, View):
             }
             for row in rated
         }
-        for dish in restaurant.dishes.filter(status=RestaurantDish.STATUS_HAD):
+        had_dishes = restaurant.dishes.filter(
+            Q(review__isnull=True) | Q(review__in=Review.objects.visible_to(request.user)),
+            status=RestaurantDish.STATUS_HAD,
+        )
+        for dish in had_dishes:
             had.setdefault(dish.dish_name.strip().lower(), {
                 'name': dish.dish_name, 'best_rating': None, 'avg_rating': None, 'times': 0,
             })

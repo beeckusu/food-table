@@ -1,9 +1,10 @@
+from django.db.models import Q
 from django.views.generic import DetailView
 from django.views import View
 from django.shortcuts import get_object_or_404, redirect
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import HttpResponseForbidden
-from content.models import Restaurant, RestaurantDish, RestaurantDishReference, MenuItem
+from content.models import Restaurant, RestaurantDish, RestaurantDishReference, MenuItem, Review
 from content.forms import RestaurantDishForm
 
 
@@ -15,15 +16,17 @@ class RestaurantDetailView(LoginRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         restaurant = self.object
+        # A dish had at a review the user can't see stays hidden with it
         context['dishes_had'] = restaurant.dishes.filter(
-            status=RestaurantDish.STATUS_HAD
+            Q(review__isnull=True) | Q(review__in=Review.objects.visible_to(self.request.user)),
+            status=RestaurantDish.STATUS_HAD,
         ).select_related('review')
         context['dishes_wishlist'] = restaurant.dishes.filter(
             status=RestaurantDish.STATUS_WISHLIST
         ).select_related('encyclopedia_entry').prefetch_related('references')
         context['had_form'] = RestaurantDishForm(initial={'status': RestaurantDish.STATUS_HAD})
         context['wishlist_form'] = RestaurantDishForm(initial={'status': RestaurantDish.STATUS_WISHLIST})
-        context['reviews'] = restaurant.reviews.filter(is_private=False).prefetch_related(
+        context['reviews'] = restaurant.reviews.visible_to(self.request.user).prefetch_related(
             'review_dishes'
         ).order_by('-visit_date')
         context['chain_locations'] = restaurant.chain_locations
@@ -87,7 +90,6 @@ class RestaurantDishMarkTriedView(LoginRequiredMixin, View):
         dish.status = RestaurantDish.STATUS_HAD
         review_id = request.POST.get('review_id')
         if review_id:
-            from content.models import Review
             try:
                 dish.review = Review.objects.get(pk=review_id, restaurant=restaurant)
             except Review.DoesNotExist:

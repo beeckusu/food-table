@@ -58,9 +58,7 @@ class GlobalSearchView(LoginRequiredMixin, ListView):
 
         # Search Review (if not filtered or filtered to review)
         if not content_type or content_type == 'review':
-            review_results = Review.objects.filter(
-                is_private=False
-            ).annotate(
+            review_results = Review.objects.visible_to(self.request.user).annotate(
                 rank=SearchRank(F('search_vector'), search_query),
                 content_type=Value('review', output_field=CharField())
             ).filter(

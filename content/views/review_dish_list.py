@@ -2,7 +2,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import ListView
 from django.http import QueryDict
 from django.db.models import F, Q, Case, When, Value, IntegerField
-from content.models import ReviewDish, RestaurantDish
+from content.models import Review, ReviewDish, RestaurantDish
 from content.forms import ReviewDishFilterForm
 
 
@@ -341,12 +341,12 @@ class ReviewDishListView(LoginRequiredMixin, ListView):
 
     def _tried_queryset(self, cleaned_data):
         """
-        Dishes from public reviews, with all filters applied.
+        Dishes from reviews the user may see, with all filters applied.
         Optimizes queries with select_related and prefetch_related.
         """
         # Base queryset
         queryset = ReviewDish.objects.filter(
-            review__is_private=False
+            review__in=Review.objects.visible_to(self.request.user)
         ).select_related(
             'review',  # Parent review
             'menu_item__encyclopedia_entry',  # Encyclopedia link (if present)
@@ -459,7 +459,9 @@ class ReviewDishListView(LoginRequiredMixin, ListView):
         context['active_filters'] = self._get_active_filters()
 
         # Add total count for "Showing X of Y" indicator
-        tried_total = ReviewDish.objects.filter(review__is_private=False).count()
+        tried_total = ReviewDish.objects.filter(
+            review__in=Review.objects.visible_to(self.request.user)
+        ).count()
         anticipated_total = RestaurantDish.objects.filter(status=RestaurantDish.STATUS_WISHLIST).count()
         context['is_anticipated'] = self.is_anticipated
         context['tried_total'] = tried_total

@@ -1,6 +1,6 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import DetailView
-from content.models import Encyclopedia, ReviewDish
+from content.models import Encyclopedia, Review, ReviewDish
 from content.utils.encyclopedia import build_encyclopedia_tree
 
 
@@ -48,7 +48,10 @@ class EncyclopediaDetailView(LoginRequiredMixin, DetailView):
         # instead of only the review whose dish row happens to point here (FT-192).
         context['related_review_dishes'] = (
             ReviewDish.objects
-            .filter(menu_item__encyclopedia_entry=entry)
+            .filter(
+                menu_item__encyclopedia_entry=entry,
+                review__in=Review.objects.visible_to(self.request.user),
+            )
             .select_related('review', 'menu_item')
             .prefetch_related('images', 'review__images')
             .order_by('-review__visit_date', '-review__entry_time')

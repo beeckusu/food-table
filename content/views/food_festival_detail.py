@@ -1,9 +1,10 @@
+from django.db.models import Q
 from django.views.generic import DetailView
 from django.views import View
 from django.shortcuts import get_object_or_404, redirect
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import HttpResponseForbidden
-from content.models import FoodFestival, Restaurant, RestaurantDish, RestaurantDishReference
+from content.models import FoodFestival, Restaurant, RestaurantDish, RestaurantDishReference, Review
 from content.forms import RestaurantDishForm
 from content.views.restaurant_detail import carry_classification_to_menu_item
 
@@ -18,7 +19,10 @@ class FoodFestivalDetailView(LoginRequiredMixin, DetailView):
         food_festival = self.object
 
         dishes_by_restaurant = {}
-        all_dishes = food_festival.dishes.select_related('review').prefetch_related('references')
+        # A dish had at a review the user can't see stays hidden with it
+        all_dishes = food_festival.dishes.filter(
+            Q(review__isnull=True) | Q(review__in=Review.objects.visible_to(self.request.user))
+        ).select_related('review').prefetch_related('references')
         for dish in all_dishes:
             dishes_by_restaurant.setdefault(dish.restaurant_id, []).append(dish)
 
@@ -30,7 +34,7 @@ class FoodFestivalDetailView(LoginRequiredMixin, DetailView):
             }
             for restaurant in food_festival.restaurants.all()
         ]
-        context['reviews'] = food_festival.reviews.filter(is_private=False).prefetch_related(
+        context['reviews'] = food_festival.reviews.visible_to(self.request.user).prefetch_related(
             'review_dishes'
         ).order_by('-visit_date')
         return context
@@ -125,7 +129,6 @@ class FoodFestivalDishMarkTriedView(LoginRequiredMixin, View):
         dish.status = RestaurantDish.STATUS_HAD
         review_id = request.POST.get('review_id')
         if review_id:
-            from content.models import Review
             try:
                 dish.review = Review.objects.get(pk=review_id, food_festival=food_festival)
             except Review.DoesNotExist:

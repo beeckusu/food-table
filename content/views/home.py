@@ -15,10 +15,10 @@ class HomeView(LoginRequiredMixin, TemplateView):
         """
         context = super().get_context_data(**kwargs)
 
-        # Get 10 most recent public reviews
-        context['recent_reviews'] = Review.objects.filter(
-            is_private=False
-        ).select_related(
+        reviews = Review.objects.visible_to(self.request.user)
+
+        # Get 10 most recent reviews
+        context['recent_reviews'] = reviews.select_related(
             'created_by'
         ).prefetch_related(
             'images',
@@ -29,7 +29,7 @@ class HomeView(LoginRequiredMixin, TemplateView):
         # Calculate stats
         context['stats'] = {
             'encyclopedia_count': Encyclopedia.objects.count(),
-            'review_count': Review.objects.filter(is_private=False).count(),
+            'review_count': reviews.count(),
             'recipe_count': Recipe.objects.count(),
         }
 

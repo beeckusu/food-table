@@ -7,6 +7,13 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 
+class ReviewQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        """Reviews the user may see: never private ones, and drafts only for staff."""
+        reviews = self.filter(is_private=False)
+        return reviews if user.is_staff else reviews.filter(is_draft=False)
+
+
 class Review(models.Model):
     """
     Review model for storing restaurant visit reviews.
@@ -62,6 +69,8 @@ class Review(models.Model):
 
     # GenericRelation for images
     images = GenericRelation('Image')
+
+    objects = ReviewQuerySet.as_manager()
 
     class Meta:
         ordering = ['-visit_date', '-entry_time']
