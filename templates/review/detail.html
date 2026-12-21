@@ -1,6 +1,5 @@
 {% extends 'base.html' %}
 {% load review_tags %}
-{% load admin_tags %}
 {% load rtf_tags %}
 {% load static %}
 
@@ -43,7 +42,6 @@
                     <i class="bi bi-pencil"></i> Edit
                 </button>
                 {% endif %}
-                {% admin_edit_button review %}
             </div>
         </div>
         {% if review.title %}
