@@ -68,7 +68,7 @@ class OutstandingWorkView(LoginRequiredMixin, UserPassesTestMixin, TemplateView)
             'draft_reviews': (
                 drafts.select_related('restaurant', 'food_festival')
                 .annotate(dish_count=Count('review_dishes'))
-                .order_by('-updated_at')[:limit]
+                .order_by('visit_date', 'entry_time', 'pk')[:limit]
             ),
             'draft_count': drafts.count(),
             'drafts_url': reverse('content:review_list'),

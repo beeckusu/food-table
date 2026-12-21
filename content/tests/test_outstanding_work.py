@@ -79,6 +79,27 @@ class OutstandingWorkContentTest(TestCase):
         self.assertEqual(list(context['draft_reviews']), [draft])
         self.assertEqual(context['draft_count'], 1)
 
+    def test_draft_reviews_oldest_visit_first(self):
+        late_evening = make_review(
+            self.restaurant, self.staff, is_draft=True,
+            visit_date=date(2025, 2, 1), entry_time=time(20, 0),
+        )
+        newest = make_review(
+            self.restaurant, self.staff, is_draft=True, visit_date=date(2025, 3, 1),
+        )
+        oldest = make_review(
+            self.restaurant, self.staff, is_draft=True, visit_date=date(2025, 1, 1),
+        )
+        lunch = make_review(
+            self.restaurant, self.staff, is_draft=True,
+            visit_date=date(2025, 2, 1), entry_time=time(12, 0),
+        )
+
+        self.assertEqual(
+            list(self.get_context()['draft_reviews']),
+            [oldest, lunch, late_evening, newest],
+        )
+
     def test_anticipated_dishes_are_not_outstanding(self):
         RestaurantDish.objects.create(restaurant=self.restaurant, dish_name='Gyoza')
         self.assertEqual(self.get_context()['total_count'], 0)
