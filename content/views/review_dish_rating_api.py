@@ -1,11 +1,8 @@
 from django.http import JsonResponse
-from django.views import View
-from django.utils.decorators import method_decorator
-from django.contrib.auth.decorators import login_required, user_passes_test
 from django.shortcuts import get_object_or_404
 from content.models import ReviewDish
-from content.views.dish_link_api import is_staff_user
 import json
+from content.views.staff import StaffView
 
 RATING_MIN = 0
 RATING_MAX = 100
@@ -18,8 +15,7 @@ def is_valid_dish_rating(value):
     return isinstance(value, int) and not isinstance(value, bool) and RATING_MIN <= value <= RATING_MAX
 
 
-@method_decorator([login_required, user_passes_test(is_staff_user)], name='dispatch')
-class ReviewDishRatingApiView(View):
+class ReviewDishRatingApiView(StaffView):
     """
     API endpoint for editing a ReviewDish's rating from the dishes page's edit mode.
     POST body: {"dish_rating": 0-100} to set, or {"dish_rating": null} to clear.

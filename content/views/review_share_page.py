@@ -1,18 +1,11 @@
-from django.contrib.auth.decorators import login_required, user_passes_test
 from django.shortcuts import get_object_or_404, render
-from django.utils.decorators import method_decorator
 from django.utils.html import strip_tags
-from django.views import View
 
 from content.models import Review
+from content.views.staff import StaffView
 
 
-def _is_staff(user):
-    return user.is_staff
-
-
-@method_decorator([login_required, user_passes_test(_is_staff)], name='dispatch')
-class ReviewSharePageView(View):
+class ReviewSharePageView(StaffView):
     """
     Compose-and-share page for a review: source panel, shared main_text box,
     per-platform lens tabs, and an autosaved draft (FT-171 / FT-157).

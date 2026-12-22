@@ -1,19 +1,12 @@
 from django.http import JsonResponse
-from django.views import View
-from django.utils.decorators import method_decorator
-from django.contrib.auth.decorators import login_required, user_passes_test
 from django.shortcuts import get_object_or_404
 
 from content.models import Encyclopedia
 from content.utils.encyclopedia_save import EntryInputError, parse_json_object, save_entry
+from content.views.staff import StaffView
 
 
-def _is_staff(user):
-    return user.is_staff
-
-
-@method_decorator([login_required, user_passes_test(_is_staff)], name='dispatch')
-class EncyclopediaEditApiView(View):
+class EncyclopediaEditApiView(StaffView):
 
     def get(self, request, entry_id, *args, **kwargs):
         entry = get_object_or_404(Encyclopedia, id=entry_id)

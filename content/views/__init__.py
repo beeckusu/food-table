@@ -30,8 +30,7 @@ from .encyclopedia_search_api import EncyclopediaSearchApiView
 from .encyclopedia_suggest_api import EncyclopediaSuggestApiView
 from .encyclopedia_create_api import EncyclopediaCreateApiView
 from .encyclopedia_quick_create_api import EncyclopediaQuickCreateApiView
-from .dish_link_api import DishLinkApiView
-from .restaurant_dish_link_api import RestaurantDishLinkApiView
+from .dish_link_api import DishLinkApiView, RestaurantDishLinkApiView
 from .restaurant_dish_excitement_api import RestaurantDishExcitementApiView
 from .restaurant_dish_notes_api import RestaurantDishNotesApiView
 from .review_dish_rating_api import ReviewDishRatingApiView

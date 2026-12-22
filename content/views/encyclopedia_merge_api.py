@@ -1,23 +1,16 @@
 import json
 
-from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
-from django.utils.decorators import method_decorator
-from django.views import View
 
 from content.models import Encyclopedia
 from content.utils.encyclopedia_merge import merge_encyclopedia_entries
+from content.views.staff import StaffView
 
 
-def _is_staff(user):
-    return user.is_staff
-
-
-@method_decorator([login_required, user_passes_test(_is_staff)], name='dispatch')
-class EncyclopediaMergeApiView(View):
+class EncyclopediaMergeApiView(StaffView):
     """
     Merge a duplicate encyclopedia entry into another one.
     POST body: {"target_id": <id>}. The entry in the URL is deleted; target survives.

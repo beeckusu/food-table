@@ -1,19 +1,11 @@
 from django.http import JsonResponse
-from django.views import View
-from django.utils.decorators import method_decorator
-from django.contrib.auth.decorators import login_required, user_passes_test
 from django.shortcuts import get_object_or_404
 from django.contrib.contenttypes.models import ContentType
 from content.models import ReviewDish, Image
+from content.views.staff import StaffView
 
 
-def is_staff_user(user):
-    """Check if user is staff."""
-    return user.is_staff
-
-
-@method_decorator([login_required, user_passes_test(is_staff_user)], name='dispatch')
-class DishImageUploadApiView(View):
+class DishImageUploadApiView(StaffView):
     """
     API endpoint for uploading images to a ReviewDish.
     Requires authentication and staff permissions.

@@ -1,80 +1,54 @@
 from django.http import JsonResponse
-from django.views import View
-from django.utils.decorators import method_decorator
-from django.contrib.auth.decorators import login_required, user_passes_test
 from django.shortcuts import get_object_or_404
-from content.models import ReviewDish, Encyclopedia
-import json
+
+from content.models import Encyclopedia, RestaurantDish, ReviewDish
+from content.utils.encyclopedia_save import EntryInputError, parse_json_object
+from content.views.staff import StaffView
 
 
-def is_staff_user(user):
-    """Check if user is staff."""
-    return user.is_staff
-
-
-@method_decorator([login_required, user_passes_test(is_staff_user)], name='dispatch')
-class DishLinkApiView(View):
+class BaseDishLinkApiView(StaffView):
     """
-    API endpoint for linking a ReviewDish to an Encyclopedia entry.
-    Requires authentication and staff permissions.
+    Links a dish to an encyclopedia entry (POST {"encyclopedia_id": <id>}) or
+    unlinks it (DELETE). Subclasses say which kind of dish.
     """
+    model = None
 
     def post(self, request, dish_id, *args, **kwargs):
-        """
-        Link a dish to an encyclopedia entry.
-        POST body: {"encyclopedia_id": <id>}
-        """
         try:
-            # Parse request body
-            data = json.loads(request.body)
-            encyclopedia_id = data.get('encyclopedia_id')
+            encyclopedia_id = parse_json_object(request).get('encyclopedia_id')
+        except EntryInputError as e:
+            return JsonResponse({'error': str(e)}, status=400)
+        if not encyclopedia_id:
+            return JsonResponse({'error': 'encyclopedia_id is required'}, status=400)
 
-            if not encyclopedia_id:
-                return JsonResponse({'error': 'encyclopedia_id is required'}, status=400)
-
-            # Get the dish and encyclopedia entry
-            dish = get_object_or_404(ReviewDish, id=dish_id)
-            encyclopedia_entry = get_object_or_404(Encyclopedia, id=encyclopedia_id)
-
-            # Update the link
-            dish.encyclopedia_entry = encyclopedia_entry
-            dish.save()
-
-            # Return updated dish info
-            return JsonResponse({
-                'success': True,
-                'dish': {
-                    'id': dish.id,
-                    'encyclopedia_entry': {
-                        'id': encyclopedia_entry.id,
-                        'name': encyclopedia_entry.name,
-                        'slug': encyclopedia_entry.slug,
-                        'hierarchy': encyclopedia_entry.get_hierarchy_breadcrumb(),
-                    }
-                }
-            })
-
-        except json.JSONDecodeError:
-            return JsonResponse({'error': 'Invalid JSON'}, status=400)
-        except Exception as e:
-            return JsonResponse({'error': str(e)}, status=500)
+        return self.set_entry(dish_id, get_object_or_404(Encyclopedia, id=encyclopedia_id))
 
     def delete(self, request, dish_id, *args, **kwargs):
-        """
-        Unlink a dish from its encyclopedia entry.
-        """
-        try:
-            dish = get_object_or_404(ReviewDish, id=dish_id)
-            dish.encyclopedia_entry = None
-            dish.save()
+        return self.set_entry(dish_id, None)
 
-            return JsonResponse({
-                'success': True,
-                'dish': {
-                    'id': dish.id,
-                    'encyclopedia_entry': None
-                }
-            })
+    def set_entry(self, dish_id, entry):
+        dish = get_object_or_404(self.model, id=dish_id)
+        dish.encyclopedia_entry = entry
+        dish.save()
+        return JsonResponse({
+            'success': True,
+            'dish': {
+                'id': dish.id,
+                'encyclopedia_entry': entry and {
+                    'id': entry.id,
+                    'name': entry.name,
+                    'slug': entry.slug,
+                    'hierarchy': entry.get_hierarchy_breadcrumb(),
+                },
+            },
+        })
 
-        except Exception as e:
-            return JsonResponse({'error': str(e)}, status=500)
+
+class DishLinkApiView(BaseDishLinkApiView):
+    """Dishes on a review."""
+    model = ReviewDish
+
+
+class RestaurantDishLinkApiView(BaseDishLinkApiView):
+    """Dishes at a restaurant, e.g. anticipated/wishlist ones."""
+    model = RestaurantDish

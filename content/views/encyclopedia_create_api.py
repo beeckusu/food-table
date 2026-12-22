@@ -1,22 +1,14 @@
-from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db import transaction
 from django.http import JsonResponse
-from django.utils.decorators import method_decorator
-from django.views import View
 
 from content.models import Encyclopedia, ReviewDish
 from content.utils.encyclopedia_save import (
     EntryInputError, clean_text, duplicate_name_payload, find_entry_by_name, parse_json_object, save_entry,
 )
+from content.views.staff import StaffView
 
 
-def is_staff_user(user):
-    """Check if user is staff."""
-    return user.is_staff
-
-
-@method_decorator([login_required, user_passes_test(is_staff_user)], name='dispatch')
-class EncyclopediaCreateApiView(View):
+class EncyclopediaCreateApiView(StaffView):
     """
     API endpoint for creating a new Encyclopedia entry.
     Optionally links it to a dish if dish_id is provided.

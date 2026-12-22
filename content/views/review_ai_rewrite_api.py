@@ -1,10 +1,8 @@
 import json
 from django.http import JsonResponse
-from django.views import View
-from django.contrib.auth.decorators import login_required, user_passes_test
-from django.utils.decorators import method_decorator
 
 from content.services.ai_service import generate_text, AIServiceError
+from content.views.staff import StaffView
 
 _SYSTEM_PROMPT = (
     "You are an editor for a food review blog. The user will give you a passage from a restaurant review. "
@@ -28,12 +26,7 @@ _SYSTEM_PROMPT = (
 MAX_TEXT_LENGTH = 5000
 
 
-def _is_staff(user):
-    return user.is_staff
-
-
-@method_decorator([login_required, user_passes_test(_is_staff)], name='dispatch')
-class ReviewAIRewriteApiView(View):
+class ReviewAIRewriteApiView(StaffView):
 
     def post(self, request, *args, **kwargs):
         try:

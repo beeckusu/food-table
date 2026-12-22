@@ -1,22 +1,14 @@
 from django.http import JsonResponse
-from django.views import View
-from django.utils.decorators import method_decorator
-from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db import IntegrityError
 from content.models import Encyclopedia
 from content.utils.encyclopedia_save import (
     EntryInputError, clean_text, duplicate_name_payload, find_entry_by_name, parse_json_object, unique_slug,
     validate_and_save,
 )
+from content.views.staff import StaffView
 
 
-def is_staff_user(user):
-    """Check if user is staff."""
-    return user.is_staff
-
-
-@method_decorator([login_required, user_passes_test(is_staff_user)], name='dispatch')
-class EncyclopediaQuickCreateApiView(View):
+class EncyclopediaQuickCreateApiView(StaffView):
     """
     API endpoint for quickly creating placeholder Encyclopedia entries.
     Used for inline creation from the similar dishes selection interface.

@@ -4,11 +4,9 @@ import re
 from django.http import JsonResponse
 
 logger = logging.getLogger(__name__)
-from django.views import View
-from django.contrib.auth.decorators import login_required, user_passes_test
-from django.utils.decorators import method_decorator
 
 from content.services.ai_service import generate_text, AIServiceError
+from content.views.staff import StaffView
 
 _SYSTEM_PROMPT = """You are an encyclopedia writer for a food blog. Given a dish name, generate accurate content for each field. Return ONLY valid JSON (no markdown code blocks, no commentary, no preamble) with exactly these keys:
 
@@ -120,10 +118,6 @@ def _clean_similar_dishes(value):
     return ', '.join(cleaned)
 
 
-def _is_staff(user):
-    return user.is_staff
-
-
 def _coerce_field(key, value):
     if isinstance(value, list):
         separator = _LIST_FIELD_SEPARATORS.get(key, '\n')
@@ -160,8 +154,7 @@ def _parse_ai_json(raw):
     raise json.JSONDecodeError('Could not parse AI response as JSON', raw, 0)
 
 
-@method_decorator([login_required, user_passes_test(_is_staff)], name='dispatch')
-class EncyclopediaAIPrefillApiView(View):
+class EncyclopediaAIPrefillApiView(StaffView):
 
     def post(self, request, *args, **kwargs):
         try:

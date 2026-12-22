@@ -1,22 +1,16 @@
 import json
 
-from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.contenttypes.models import ContentType
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.decorators import method_decorator
-from django.views import View
 
 from content.models import Image, Review, ReviewDish
+from content.views.staff import StaffView
 
 PLATFORMS = ('instagram', 'google', 'yelp')
 SEGMENT_TYPES = ('shared',) + PLATFORMS
 MAX_TEXT_LENGTH = 10000
-
-
-def _is_staff(user):
-    return user.is_staff
 
 
 def _clean_segment(raw):
@@ -39,8 +33,7 @@ def _clean_platform_images(raw, valid_image_ids):
     return {'image_ids': [i for i in image_ids if isinstance(i, int) and i in valid_image_ids]}
 
 
-@method_decorator([login_required, user_passes_test(_is_staff)], name='dispatch')
-class ReviewShareDraftApiView(View):
+class ReviewShareDraftApiView(StaffView):
     """
     Autosave endpoint for the compose-and-share draft (FT-171 / FT-157).
     Persists into Review.metadata['share_draft'] — no separate model.

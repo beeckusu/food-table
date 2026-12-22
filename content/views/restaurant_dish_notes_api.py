@@ -1,15 +1,11 @@
 from django.http import JsonResponse
-from django.views import View
-from django.utils.decorators import method_decorator
-from django.contrib.auth.decorators import login_required, user_passes_test
 from django.shortcuts import get_object_or_404
 from content.models import RestaurantDish
-from content.views.dish_link_api import is_staff_user
 import json
+from content.views.staff import StaffView
 
 
-@method_decorator([login_required, user_passes_test(is_staff_user)], name='dispatch')
-class RestaurantDishNotesApiView(View):
+class RestaurantDishNotesApiView(StaffView):
     """
     API endpoint for editing a RestaurantDish's notes.
     POST body: {"notes": "<text>"}; an empty string clears them.
