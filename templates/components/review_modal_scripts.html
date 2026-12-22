@@ -1,0 +1,12 @@
+{# Scripts for components/review_modal.html. Load Quill, quill-editor.js and encyclopedia_entry_scripts.html first. #}
+{% load static %}
+{% if user.is_staff %}
+<script src="{% static 'js/review_draft.js' %}?v={% now "U" %}"></script>
+<script src="{% static 'js/places_autocomplete.js' %}?v={% now "U" %}"></script>
+<script src="{% static 'js/review_images.js' %}?v={% now "U" %}"></script>
+<script src="{% static 'js/review_search.js' %}?v={% now "U" %}"></script>
+<script src="{% static 'js/review_ai_rewrite.js' %}?v={% now "U" %}"></script>
+<script src="{% static 'js/review_summary.js' %}?v={% now "U" %}"></script>
+<script src="{% static 'js/review_dishes.js' %}?v={% now "U" %}"></script>
+<script src="{% static 'js/review_modal.js' %}?v={% now "U" %}"></script>
+{% endif %}

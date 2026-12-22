@@ -526,6 +526,11 @@
     background-color: #e7f1ff;
 }
 
+/* !important: the resting border is an inline style */
+.review-image-drop-zone.drag-over {
+    border-color: #0d6efd !important;
+}
+
 .dish-bulk-drop-zone.drag-over {
     border-color: #0d6efd;
     background-color: #cfe2ff;
