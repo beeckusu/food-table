@@ -54,7 +54,6 @@ urlpatterns = [
     path('api/encyclopedia/suggest/', views.EncyclopediaSuggestApiView.as_view(), name='api_encyclopedia_suggest'),
     path('api/encyclopedia/create/', views.EncyclopediaCreateApiView.as_view(), name='api_encyclopedia_create'),
     path('api/encyclopedia/create-placeholder/', views.EncyclopediaQuickCreateApiView.as_view(), name='api_encyclopedia_quick_create'),
-    path('api/encyclopedia/<int:entry_id>/set-parent/', views.EncyclopediaParentApiView.as_view(), name='api_encyclopedia_set_parent'),
     path('api/dishes/<int:dish_id>/link/', views.DishLinkApiView.as_view(), name='api_dish_link'),
     path('api/restaurant-dishes/<int:dish_id>/link/', views.RestaurantDishLinkApiView.as_view(), name='api_restaurant_dish_link'),
     path('api/restaurant-dishes/<int:dish_id>/excitement/', views.RestaurantDishExcitementApiView.as_view(), name='api_restaurant_dish_excitement'),

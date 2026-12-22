@@ -2,11 +2,6 @@
 // (templates/components/excitement_flames.html). Clicking the current level clears it.
 
 document.addEventListener('DOMContentLoaded', function() {
-    function getCookie(name) {
-        const match = document.cookie.split(';').map(c => c.trim()).find(c => c.startsWith(name + '='));
-        return match ? decodeURIComponent(match.substring(name.length + 1)) : null;
-    }
-
     function render(rating, value) {
         rating.dataset.value = value || '';
         const max = rating.querySelectorAll('.excitement-flame').length;
@@ -42,7 +37,7 @@ document.addEventListener('DOMContentLoaded', function() {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRFToken': getCookie('csrftoken')
+                'X-CSRFToken': getCsrfToken()
             },
             body: JSON.stringify({ excitement: value })
         })

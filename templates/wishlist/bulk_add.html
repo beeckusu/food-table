@@ -359,8 +359,8 @@
               a.className = 'dropdown-item';
               a.href = '#';
               var location = [r.city, r.province].filter(Boolean).join(', ');
-              a.innerHTML = '<div>' + escHtml(r.name) + '</div>' +
-                (location ? '<div class="text-muted small">' + escHtml(location) + '</div>' : '');
+              a.innerHTML = '<div>' + escapeHtml(r.name) + '</div>' +
+                (location ? '<div class="text-muted small">' + escapeHtml(location) + '</div>' : '');
               a.addEventListener('click', function (e) {
                 e.preventDefault();
                 restaurantInput.value = r.name;
@@ -469,11 +469,11 @@
       dishes.map(function (d) {
         return '<div class="list-group-item d-flex justify-content-between align-items-center py-1 px-2 wb-existing-dish" data-dish-id="' + d.id + '">' +
           '<div>' +
-          '<span class="small">' + escHtml(d.name) + '</span> ' +
+          '<span class="small">' + escapeHtml(d.name) + '</span> ' +
           '<span class="badge bg-secondary-subtle text-secondary-emphasis">' + (STATUS_LABELS[d.status] || d.status) + '</span>' +
           (d.status === 'wishlist'
             ? '<div class="wb-existing-note"></div><div class="wb-existing-excitement"></div>'
-            : (d.notes ? '<div class="text-muted small">' + escHtml(d.notes) + '</div>' : '')) +
+            : (d.notes ? '<div class="text-muted small">' + escapeHtml(d.notes) + '</div>' : '')) +
           '</div>' +
           '<button type="button" class="btn btn-sm ' + (d.recommended ? 'btn-warning' : 'btn-outline-secondary') + ' wb-toggle-dish-ref-btn" title="Mark/unmark as recommended by this post">' +
           '<i class="bi ' + (d.recommended ? 'bi-star-fill' : 'bi-star') + '"></i>' +
@@ -498,7 +498,7 @@
         btn.disabled = true;
         fetch(dishToggleUrl(dishId), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
           body: JSON.stringify({ source: 'Instagram', source_detail: urls[currentIdx] }),
         })
         .then(function (r) { return r.json(); })
@@ -522,7 +522,7 @@
     el.className = 'small';
 
     function showText() {
-      el.innerHTML = (notes ? '<span class="text-muted" style="white-space:pre-wrap;">' + escHtml(notes) + '</span> ' : '') +
+      el.innerHTML = (notes ? '<span class="text-muted" style="white-space:pre-wrap;">' + escapeHtml(notes) + '</span> ' : '') +
         '<button type="button" class="btn btn-link btn-sm p-0 align-baseline wb-edit-note-btn">' +
         '<i class="bi bi-pencil"></i> ' + (notes ? 'Edit note' : 'Add note') + '</button>';
       el.querySelector('.wb-edit-note-btn').addEventListener('click', showEditor);
@@ -548,7 +548,7 @@
         saveBtn.disabled = true;
         fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
           body: JSON.stringify({ notes: input.value }),
         })
         .then(function (r) { return r.json(); })
@@ -775,7 +775,7 @@
     }
     fetch(BULK_API_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
       body: JSON.stringify(bodies[idx]),
     })
     .then(function (r) { return r.json(); })
@@ -819,20 +819,6 @@
     var el = document.getElementById('wbErrorMsg');
     el.textContent = msg;
     el.style.display = '';
-  }
-
-  // ── Helpers ────────────────────────────────────────────────────────────────
-  function escHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  function getCsrf() {
-    var c = document.cookie.split(';').find(function (s) { return s.trim().startsWith('csrftoken='); });
-    return c ? c.split('=')[1] : '';
   }
 }());
 </script>

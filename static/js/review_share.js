@@ -55,11 +55,6 @@
         previewEl.textContent = composedTextForPlatform(state.activePlatform) || 'Nothing written yet.';
     }
 
-    function getCsrfToken() {
-        const match = document.cookie.match(/csrftoken=([^;]+)/);
-        return match ? match[1] : '';
-    }
-
     let saveTimer = null;
     function scheduleAutosave() {
         if (statusEl) statusEl.textContent = 'Editing…';

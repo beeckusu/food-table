@@ -29,7 +29,6 @@ from .restaurant_search_api import RestaurantSearchApiView
 from .encyclopedia_search_api import EncyclopediaSearchApiView
 from .encyclopedia_suggest_api import EncyclopediaSuggestApiView
 from .encyclopedia_create_api import EncyclopediaCreateApiView
-from .encyclopedia_parent_api import EncyclopediaParentApiView
 from .encyclopedia_quick_create_api import EncyclopediaQuickCreateApiView
 from .dish_link_api import DishLinkApiView
 from .restaurant_dish_link_api import RestaurantDishLinkApiView
@@ -98,7 +97,6 @@ __all__ = [
     'EncyclopediaSearchApiView',
     'EncyclopediaSuggestApiView',
     'EncyclopediaCreateApiView',
-    'EncyclopediaParentApiView',
     'EncyclopediaQuickCreateApiView',
     'DishLinkApiView',
     'RestaurantDishLinkApiView',

@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         fetch(d.deleteUrl, {
             method: 'POST',
-            headers: { 'X-CSRFToken': getCookie('csrftoken') }
+            headers: { 'X-CSRFToken': getCsrfToken() }
         })
         .then(response => response.json())
         .then(data => {
@@ -44,10 +44,4 @@ document.addEventListener('DOMContentLoaded', function() {
             alert('Failed to delete entry');
         });
     });
-
-    function getCookie(name) {
-        const match = document.cookie.split(';').map(c => c.trim())
-            .find(c => c.startsWith(name + '='));
-        return match ? decodeURIComponent(match.substring(name.length + 1)) : null;
-    }
 });

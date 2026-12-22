@@ -19,12 +19,6 @@
 
     // ---------- pure helpers ----------
 
-    function escapeHtml(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
-
     function pad(n) { return (n < 10 ? '0' : '') + n; }
     function toDateStr(ms) { var d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
     function toTimeStr(ms) { var d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
@@ -112,11 +106,6 @@
             return date.getTime();
         }
         return null;
-    }
-
-    function getCsrf() {
-        var c = document.cookie.split(';').find(function (s) { return s.trim().startsWith('csrftoken='); });
-        return c ? decodeURIComponent(c.trim().slice('csrftoken='.length)) : '';
     }
 
     // ---------- state ----------
@@ -675,7 +664,7 @@
         g.saving = true; g.error = '';
         render();
         return fetch(CFG.createUrl, {
-            method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRFToken': getCsrf() }
+            method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRFToken': getCsrfToken() }
         }).then(function (resp) {
             return resp.json().catch(function () { return { error: 'Server error (' + resp.status + ')' }; });
         }).then(function (data) {

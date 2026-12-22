@@ -1064,7 +1064,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Show encyclopedia link if any (only one allowed per dish)
                 if (dish.encyclopedia_ids && dish.encyclopedia_ids.length > 0) {
                     const entry = dish.encyclopedia_ids[0];
-                    summaryHtml += `<div class="mb-2"><span class="badge bg-info"><i class="bi bi-book"></i> ${entry.name}</span></div>`;
+                    summaryHtml += `<div class="mb-2"><span class="badge bg-info"><i class="bi bi-book"></i> ${escapeHtml(entry.name)}</span></div>`;
                 }
                 if (dish.notes) {
                     summaryHtml += `<p class="text-muted mb-0 small">${dish.notes}</p>`;
@@ -1393,15 +1393,6 @@ document.addEventListener('DOMContentLoaded', function() {
             restaurantResults.style.display = 'none';
         }
     });
-
-    // Encyclopedia Search Modal
-    const encyclopediaSearchModal = new bootstrap.Modal(document.getElementById('reviewEncyclopediaSearchModal'));
-    const encyclopediaSearchInput = document.getElementById('reviewEncyclopediaSearch');
-    const encyclopediaSearchResults = document.getElementById('reviewEncyclopediaSearchResults');
-    const encyclopediaSearchStatus = document.getElementById('reviewEncyclopediaSearchStatus');
-    let encyclopediaSearchTimeout = null;
-    let currentDishCard = null;
-    let encyclopediaSelectedIndex = -1;
 
     // Dish management
     let dishCounter = 0;
@@ -2123,120 +2114,16 @@ document.addEventListener('DOMContentLoaded', function() {
         draftManager.markUnsaved();
     }
 
-    // Encyclopedia Search Functions
     function openEncyclopediaSearch(dishCard) {
-        currentDishCard = dishCard;
-        encyclopediaSearchInput.value = '';
-        encyclopediaSearchResults.innerHTML = '';
-        encyclopediaSearchStatus.style.display = 'none';
-        encyclopediaSelectedIndex = -1;
-
-        // Show modal
-        encyclopediaSearchModal.show();
-
-        // Focus on search input
-        setTimeout(() => encyclopediaSearchInput.focus(), 100);
-    }
-
-    // Debounced encyclopedia search
-    encyclopediaSearchInput.addEventListener('input', function() {
-        clearTimeout(encyclopediaSearchTimeout);
-        const query = this.value.trim();
-
-        if (query.length < 2) {
-            encyclopediaSearchResults.innerHTML = '';
-            encyclopediaSearchStatus.style.display = 'block';
-            encyclopediaSearchStatus.innerHTML = '<em>Type at least 2 characters to search</em>';
-            return;
-        }
-
-        encyclopediaSearchStatus.style.display = 'block';
-        encyclopediaSearchStatus.innerHTML = '<div class="spinner-border spinner-border-sm" role="status"><span class="visually-hidden">Loading...</span></div> Searching...';
-
-        encyclopediaSearchTimeout = setTimeout(() => performEncyclopediaSearch(query), 300);
-    });
-
-    // Keyboard navigation for encyclopedia search
-    encyclopediaSearchInput.addEventListener('keydown', function(e) {
-        const items = encyclopediaSearchResults.querySelectorAll('.list-group-item');
-
-        if (e.key === 'Escape') {
-            encyclopediaSearchModal.hide();
-            return;
-        }
-
-        if (items.length === 0) return;
-
-        if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            encyclopediaSelectedIndex = Math.min(encyclopediaSelectedIndex + 1, items.length - 1);
-            updateEncyclopediaSelection(items);
-        } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            encyclopediaSelectedIndex = Math.max(encyclopediaSelectedIndex - 1, -1);
-            updateEncyclopediaSelection(items);
-        } else if (e.key === 'Enter' && encyclopediaSelectedIndex >= 0) {
-            e.preventDefault();
-            items[encyclopediaSelectedIndex].click();
-        }
-    });
-
-    function updateEncyclopediaSelection(items) {
-        items.forEach((item, index) => {
-            if (index === encyclopediaSelectedIndex) {
-                item.classList.add('active');
-                item.scrollIntoView({ block: 'nearest' });
-            } else {
-                item.classList.remove('active');
-            }
+        const dishName = dishCard.querySelector('.dish-name').value.trim();
+        EncyclopediaEntryModal.pick({
+            title: 'Link Dish to Encyclopedia Entry',
+            label: dishName ? 'Search for dish:' : 'Search for an entry',
+            subject: dishName,
+            suggestFor: dishName,
+            prefillName: dishName,
+            onPicked: entry => addEncyclopediaLink(dishCard, entry.id, entry.name, entry.slug)
         });
-    }
-
-    function performEncyclopediaSearch(query) {
-        fetch(`/api/encyclopedia/search/?q=${encodeURIComponent(query)}`)
-            .then(response => response.json())
-            .then(data => {
-                encyclopediaSearchStatus.style.display = 'none';
-
-                if (data.results.length === 0) {
-                    encyclopediaSearchResults.innerHTML = '';
-                    encyclopediaSearchStatus.style.display = 'block';
-                    encyclopediaSearchStatus.innerHTML = '<em>No results found</em>';
-                    return;
-                }
-
-                encyclopediaSelectedIndex = -1;
-                encyclopediaSearchResults.innerHTML = data.results.map(entry => `
-                    <button type="button" class="list-group-item list-group-item-action encyclopedia-search-result"
-                            data-entry-id="${entry.id}"
-                            data-entry-name="${entry.name}"
-                            data-entry-slug="${entry.slug || ''}">
-                        <div class="d-flex w-100 justify-content-between">
-                            <h6 class="mb-1">${entry.name}</h6>
-                            ${entry.cuisine_type ? `<small class="badge bg-info">${entry.cuisine_type}</small>` : ''}
-                        </div>
-                        ${entry.hierarchy ? `<small class="text-muted"><i class="bi bi-arrow-right-short"></i> ${entry.hierarchy}</small>` : ''}
-                        ${entry.dish_category ? `<small class="badge bg-secondary ms-2">${entry.dish_category}</small>` : ''}
-                    </button>
-                `).join('');
-
-                // Add click handlers to results
-                document.querySelectorAll('.encyclopedia-search-result').forEach(item => {
-                    item.addEventListener('click', function() {
-                        addEncyclopediaLink(
-                            currentDishCard,
-                            this.dataset.entryId,
-                            this.dataset.entryName,
-                            this.dataset.entrySlug
-                        );
-                    });
-                });
-            })
-            .catch(error => {
-                console.error('Encyclopedia search error:', error);
-                encyclopediaSearchStatus.style.display = 'block';
-                encyclopediaSearchStatus.innerHTML = '<em class="text-danger">Error performing search</em>';
-            });
     }
 
     function addEncyclopediaLink(dishCard, entryId, entryName, entrySlug) {
@@ -2255,10 +2142,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Save dishes
         saveDishes();
-
-        // Clear search and close modal
-        encyclopediaSearchInput.value = '';
-        encyclopediaSearchModal.hide();
     }
 
     function removeEncyclopediaLink(dishCard, entryId) {
@@ -2290,7 +2173,7 @@ document.addEventListener('DOMContentLoaded', function() {
         chipsDiv.innerHTML = `
             <span class="badge bg-primary d-flex align-items-center gap-1" style="font-size: 0.85rem; padding: 0.4rem 0.6rem;">
                 <i class="bi bi-book"></i>
-                ${link.name}
+                ${escapeHtml(link.name)}
                 <button type="button" class="btn-close btn-close-white"
                         data-remove-encyclopedia-id="${link.id}"
                         style="font-size: 0.5rem;"
@@ -2310,15 +2193,6 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
     }
-
-    // Reset encyclopedia search modal on close
-    document.getElementById('reviewEncyclopediaSearchModal').addEventListener('hidden.bs.modal', function() {
-        encyclopediaSearchInput.value = '';
-        encyclopediaSearchResults.innerHTML = '';
-        encyclopediaSearchStatus.style.display = 'none';
-        currentDishCard = null;
-        encyclopediaSelectedIndex = -1;
-    });
 
     // AI Rewrite — shared between review notes and all dish notes
     const aiRewriteModalEl = document.getElementById('aiRewriteModal');

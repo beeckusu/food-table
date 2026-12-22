@@ -128,9 +128,11 @@
     </div>
 </section>
 
-{% include 'components/encyclopedia_link_modal.html' %}
 {% include 'components/lightbox_modal.html' %}
 {% include 'components/review_modal.html' %}
+
+<!-- Encyclopedia entry modal: after the other modals so it can open on top of them -->
+{% include 'components/encyclopedia_entry_modal.html' %}
 {% endblock %}
 
 {% block extra_css %}
@@ -143,8 +145,7 @@
 <script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
 <script src="{% static 'js/review_draft.js' %}"></script>
 <script src="{% static 'js/quill-editor.js' %}"></script>
-<script src="{% static 'js/encyclopedia_similar_dishes.js' %}?v={% now "U" %}"></script>
-<script src="{% static 'js/encyclopedia_ai_prefill.js' %}"></script>
-<script src="{% static 'js/review_dish_link.js' %}?v={% now "U" %}"></script>
+{% include 'components/encyclopedia_entry_scripts.html' %}
+<script src="{% static 'js/encyclopedia_dish_link.js' %}?v={% now "U" %}"></script>
 <script src="{% static 'js/review_modal.js' %}?v={% now "U" %}"></script>
 {% endblock %}

@@ -116,8 +116,7 @@ document.addEventListener('DOMContentLoaded', function() {
         uploadBtnLoading.style.display = 'inline';
 
         // Get CSRF token
-        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value ||
-                         getCookie('csrftoken');
+        const csrfToken = getCsrfToken();
 
         // Prepare form data
         const formData = new FormData();
@@ -202,33 +201,5 @@ document.addEventListener('DOMContentLoaded', function() {
             ${imageData.caption ? `<div class="small text-muted">${imageData.caption}</div>` : ''}
         `;
         imagesSection.appendChild(imageDiv);
-    }
-
-    function getCookie(name) {
-        let cookieValue = null;
-        if (document.cookie && document.cookie !== '') {
-            const cookies = document.cookie.split(';');
-            for (let i = 0; i < cookies.length; i++) {
-                const cookie = cookies[i].trim();
-                if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                    break;
-                }
-            }
-        }
-        return cookieValue;
-    }
-
-    function showToast(title, message, type) {
-        // Simple toast notification
-        const alertDiv = document.createElement('div');
-        alertDiv.className = `alert alert-${type} alert-dismissible fade show position-fixed top-0 start-50 translate-middle-x mt-3`;
-        alertDiv.style.zIndex = '9999';
-        alertDiv.innerHTML = `
-            <strong>${title}:</strong> ${message}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        `;
-        document.body.appendChild(alertDiv);
-        setTimeout(() => alertDiv.remove(), 5000);
     }
 });

@@ -13,16 +13,12 @@
 
 {% block extra_js %}
 <script src="{% static 'js/encyclopedia_tree.js' %}" defer></script>
-<script src="{% static 'js/encyclopedia_ai_prefill.js' %}"></script>
 {% if user.is_staff %}
 <script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
 <script src="{% static 'js/quill-editor.js' %}"></script>
-<script src="{% static 'js/encyclopedia_similar_dishes.js' %}?v={% now "U" %}"></script>
-<script src="{% static 'js/encyclopedia_link.js' %}?v={% now "U" %}"></script>
-<script src="{% static 'js/encyclopedia_parent.js' %}"></script>
-<script src="{% static 'js/encyclopedia_merge.js' %}"></script>
+{% include 'components/encyclopedia_entry_scripts.html' %}
+<script src="{% static 'js/encyclopedia_detail.js' %}?v={% now "U" %}"></script>
 <script src="{% static 'js/encyclopedia_delete.js' %}"></script>
-<script src="{% static 'js/encyclopedia_edit.js' %}" defer></script>
 {% endif %}
 {% endblock %}
 
@@ -52,8 +48,7 @@
             <h1 class="mb-0">{{ entry.name }}</h1>
             {% if user.is_staff %}
             <div class="d-flex gap-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm"
-                        data-bs-toggle="modal" data-bs-target="#encyclopediaEditModal"
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="editEntryBtn"
                         aria-label="Edit encyclopedia entry">
                     <i class="bi bi-pencil-square"></i> Edit
                 </button>
@@ -171,18 +166,9 @@
                             <br><small class="text-muted">{{ entry.parent.get_hierarchy_breadcrumb }}</small>
                             {% endif %}
                         </div>
-                        <button class="btn btn-sm btn-outline-secondary ms-2" id="changeParentBtn" title="Change parent">
-                            <i class="bi bi-pencil"></i>
-                        </button>
                     </div>
-                    <button class="btn btn-sm btn-link text-danger p-0 mt-2" id="removeParentBtn">
-                        <i class="bi bi-x-circle"></i> Remove parent
-                    </button>
                     {% else %}
-                    <p class="text-muted small mb-2">No parent entry</p>
-                    <button class="btn btn-sm btn-primary" id="addParentBtn">
-                        <i class="bi bi-plus-circle"></i> Add Parent
-                    </button>
+                    <p class="text-muted small mb-0">No parent entry</p>
                     {% endif %}
                 </div>
             </div>
@@ -415,11 +401,7 @@
 
 </div><!-- End encyclopedia-main-wrapper -->
 
-<!-- Include Encyclopedia Link Modal (reused for parent selection) -->
-{% include 'components/encyclopedia_link_modal.html' %}
-
-<!-- Include Encyclopedia Edit Modal (also handles converting placeholder entries) -->
-{% include 'components/encyclopedia_edit_modal.html' %}
+{% include 'components/encyclopedia_entry_modal.html' %}
 
 <!-- Hidden data for JavaScript -->
 {% if user.is_staff %}
@@ -427,7 +409,6 @@
      data-entry-id="{{ entry.id }}"
      data-entry-name="{{ entry.name }}"
      data-entry-slug="{{ entry.slug }}"
-     data-set-parent-url="{% url 'content:api_encyclopedia_set_parent' entry.id %}"
      data-merge-url="{% url 'content:api_encyclopedia_merge' entry.id %}"
      data-delete-url="{% url 'content:api_encyclopedia_delete' entry.id %}"
      data-parent-name="{{ entry.parent.name|default:'' }}"
@@ -435,7 +416,6 @@
      data-wishlist-count="{{ entry.restaurant_dishes.count }}"
      data-recipe-count="{{ entry.recipes.count }}"
      data-child-count="{{ entry.children.count }}"
-     data-search-url="{% url 'content:api_encyclopedia_search' %}"
      style="display: none;">
 </div>
 {% endif %}

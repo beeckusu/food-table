@@ -1,64 +1,62 @@
-{# Shared Encyclopedia entry fields. Expects: prefix, show_parent #}
+{# Fields of the encyclopedia entry form (components/encyclopedia_entry_modal.html) #}
 <div class="mb-3">
-    <label for="{{ prefix }}Name" class="form-label">Name <span class="text-danger">*</span></label>
-    <input type="text" class="form-control" id="{{ prefix }}Name" required>
+    <label for="entryName" class="form-label">Name <span class="text-danger">*</span></label>
+    <input type="text" class="form-control" id="entryName" required>
 </div>
 <div class="mb-3">
     <label class="form-label">Description <span class="text-danger">*</span></label>
-    <div id="{{ prefix }}DescriptionEditor" style="min-height: 120px;"></div>
-    <input type="hidden" id="{{ prefix }}Description">
+    <div id="entryDescriptionEditor" style="min-height: 120px;"></div>
+    <input type="hidden" id="entryDescription">
     <div class="form-text">Required to make this a full entry</div>
 </div>
 <div class="mb-3">
-    <label for="{{ prefix }}SimilarDishesSearch" class="form-label">Similar Dishes Globally (Optional)</label>
+    <label for="entrySimilarDishesSearch" class="form-label">Similar Dishes Globally</label>
     <div class="input-group">
-        <input type="text" class="form-control" id="{{ prefix }}SimilarDishesSearch" placeholder="Search or type a name and press Add...">
-        <button type="button" class="btn btn-outline-secondary" id="{{ prefix }}AddSimilarDishBtn">Add</button>
+        <input type="text" class="form-control" id="entrySimilarDishesSearch" placeholder="Search or type a name and press Add...">
+        <button type="button" class="btn btn-outline-secondary" id="entryAddSimilarDishBtn">Add</button>
     </div>
     <div class="form-text">Link to existing encyclopedia entries, or type a name and press Enter to create a new placeholder entry.</div>
-    <div id="{{ prefix }}SimilarDishesSearchResults" class="list-group mt-2" style="max-height: 200px; overflow-y: auto; display: none;"></div>
-    <div id="{{ prefix }}SelectedSimilarDishes" style="display: none;">
-        <div id="{{ prefix }}SimilarDishesChips" class="d-flex flex-column gap-1 mt-2"></div>
+    <div id="entrySimilarDishesSearchResults" class="list-group mt-2" style="max-height: 200px; overflow-y: auto; display: none;"></div>
+    <div id="entrySelectedSimilarDishes" style="display: none;">
+        <div id="entrySimilarDishesChips" class="d-flex flex-column gap-1 mt-2"></div>
     </div>
 </div>
 <div class="mb-3">
-    <label for="{{ prefix }}CuisineType" class="form-label">Cuisine Type</label>
-    <input type="text" class="form-control" id="{{ prefix }}CuisineType" placeholder="e.g., Thai, Italian, Chinese">
+    <label for="entryCuisineType" class="form-label">Cuisine Type</label>
+    <input type="text" class="form-control" id="entryCuisineType" placeholder="e.g., Thai, Italian, Chinese">
 </div>
 <div class="mb-3">
-    <label for="{{ prefix }}DishCategory" class="form-label">Dish Category</label>
-    <input type="text" class="form-control" id="{{ prefix }}DishCategory" placeholder="e.g., Noodles, Soup, Dessert">
+    <label for="entryDishCategory" class="form-label">Dish Category</label>
+    <input type="text" class="form-control" id="entryDishCategory" placeholder="e.g., Noodles, Soup, Dessert">
 </div>
 <div class="mb-3">
-    <label for="{{ prefix }}Region" class="form-label">Region</label>
-    <input type="text" class="form-control" id="{{ prefix }}Region" placeholder="e.g., Northern Thailand, Southern Italy">
+    <label for="entryRegion" class="form-label">Region</label>
+    <input type="text" class="form-control" id="entryRegion" placeholder="e.g., Northern Thailand, Southern Italy">
 </div>
 <div class="mb-3">
     <label class="form-label">Cultural Significance</label>
-    <div id="{{ prefix }}CulturalSignificanceEditor" style="min-height: 80px;"></div>
-    <input type="hidden" id="{{ prefix }}CulturalSignificance">
+    <div id="entryCulturalSignificanceEditor" style="min-height: 80px;"></div>
+    <input type="hidden" id="entryCulturalSignificance">
 </div>
 <div class="mb-3">
     <label class="form-label">Popular Examples</label>
-    <div id="{{ prefix }}PopularExamplesEditor" style="min-height: 80px;"></div>
-    <input type="hidden" id="{{ prefix }}PopularExamples">
+    <div id="entryPopularExamplesEditor" style="min-height: 80px;"></div>
+    <input type="hidden" id="entryPopularExamples">
 </div>
 <div class="mb-3">
     <label class="form-label">History</label>
-    <div id="{{ prefix }}HistoryEditor" style="min-height: 80px;"></div>
-    <input type="hidden" id="{{ prefix }}History">
+    <div id="entryHistoryEditor" style="min-height: 80px;"></div>
+    <input type="hidden" id="entryHistory">
 </div>
-{% if show_parent %}
 <div class="mb-3">
-    <label for="entryParentSearch" class="form-label">Parent Entry (Optional)</label>
-    <input type="text" class="form-control" id="entryParentSearch" placeholder="Search for parent entry...">
-    <div class="form-text">Link this entry under a broader category</div>
-    <div id="parentSearchResults" class="list-group mt-2" style="max-height: 200px; overflow-y: auto; display: none;">
-        <!-- Parent search results will be populated here -->
+    <label for="entryParentSearch" class="form-label">Parent Entry</label>
+    <div id="entryParentPicker">
+        <input type="text" class="form-control" id="entryParentSearch" placeholder="Search for a parent entry..." autocomplete="off">
+        <div class="form-text">Places this entry under a broader category. <span id="entryParentStatus"></span></div>
+        <div id="entryParentResults" class="list-group mt-2" style="max-height: 200px; overflow-y: auto;"></div>
     </div>
-    <div id="selectedParent" class="alert alert-info mt-2" style="display: none;">
-        <strong>Selected:</strong> <span id="selectedParentName"></span>
-        <button type="button" class="btn-close float-end" id="clearParent" aria-label="Clear"></button>
+    <div id="entrySelectedParent" class="alert alert-info d-flex justify-content-between align-items-center py-2 mb-0 d-none">
+        <span><i class="bi bi-folder"></i> <span id="entrySelectedParentName"></span></span>
+        <button type="button" class="btn-close" id="entryClearParent" aria-label="Remove parent"></button>
     </div>
 </div>
-{% endif %}

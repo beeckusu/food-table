@@ -1,19 +1,13 @@
-// Shared "Fill with Claude" wiring for encyclopedia entry forms.
-// Used by encyclopedia_link.js, encyclopedia_edit.js, and review_dish_link.js.
+// "Fill with Claude" wiring for the encyclopedia entry form (encyclopedia_entry_modal.js).
 function wireEncyclopediaAiPrefill(options) {
     const { button, waitNotice, errorEl, getDishName, setField, prefillUrl } = options;
     if (!button) return;
-
-    function getCsrfToken() {
-        return document.querySelector('[name=csrfmiddlewaretoken]')?.value ||
-               document.cookie.match(/csrftoken=([^;]+)/)?.[1] || '';
-    }
 
     button.addEventListener('click', async function () {
         const dishName = getDishName();
         if (!dishName) {
             if (errorEl) {
-                errorEl.textContent = 'No dish name set — please close and reopen the modal.';
+                errorEl.textContent = 'Enter a name first.';
                 errorEl.style.display = 'block';
             }
             return;

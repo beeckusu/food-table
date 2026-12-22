@@ -136,7 +136,7 @@
                                 </div>
                                 {% endif %}
                                 {% if dish.encyclopedia_entry %}
-                                <div class="mb-2">
+                                <div class="mb-2 dish-encyclopedia-link">
                                     <small class="text-muted">
                                         <i class="bi bi-book"></i> Linked to:
                                         <a href="{% url 'content:encyclopedia_detail' dish.encyclopedia_entry.slug %}" class="text-decoration-none">
@@ -145,6 +145,8 @@
                                         {% if user.is_staff %}
                                         <button class="btn btn-link btn-sm p-0 ms-1 text-danger unlink-dish-btn"
                                                 data-dish-id="{{ dish.id }}"
+                                                data-dish-name="{{ dish.dish_name }}"
+                                                data-encyclopedia-name="{{ dish.encyclopedia_entry.name }}"
                                                 style="font-size: 0.75rem; text-decoration: none;"
                                                 title="Unlink encyclopedia entry">
                                             <i class="bi bi-x-circle"></i>
@@ -153,7 +155,7 @@
                                     </small>
                                 </div>
                                 {% elif dish.dish_name %}
-                                <div class="mb-2">
+                                <div class="mb-2 dish-encyclopedia-link">
                                     {% if user.is_staff %}
                                     <button class="badge bg-secondary border-0 link-dish-btn"
                                             data-dish-id="{{ dish.id }}"
@@ -275,14 +277,14 @@
 
 {% include 'components/lightbox_modal.html' %}
 
-<!-- Include Encyclopedia Link Modal -->
-{% include 'components/encyclopedia_link_modal.html' %}
-
 <!-- Include Dish Image Upload Modal -->
 {% include 'components/dish_image_upload_modal.html' %}
 
 <!-- Include Review Modal (edit mode) -->
 {% include 'components/review_modal.html' %}
+
+<!-- Encyclopedia entry modal: after the other modals so it can open on top of them -->
+{% include 'components/encyclopedia_entry_modal.html' %}
 {% endblock %}
 
 {% block extra_js %}
@@ -290,9 +292,8 @@
 <script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
 <script src="{% static 'js/review_draft.js' %}"></script>
 <script src="{% static 'js/quill-editor.js' %}"></script>
-<script src="{% static 'js/encyclopedia_similar_dishes.js' %}?v={% now "U" %}"></script>
-<script src="{% static 'js/encyclopedia_ai_prefill.js' %}"></script>
-<script src="{% static 'js/encyclopedia_link.js' %}?v={% now "U" %}"></script>
+{% include 'components/encyclopedia_entry_scripts.html' %}
+<script src="{% static 'js/encyclopedia_dish_link.js' %}?v={% now "U" %}"></script>
 <script src="{% static 'js/dish_image_upload.js' %}"></script>
 <script src="{% static 'js/review_modal.js' %}?v={% now "U" %}"></script>
 {% endif %}

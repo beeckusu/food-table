@@ -1,0 +1,72 @@
+{% comment %}
+The one modal for finding, creating and editing encyclopedia entries. It has two
+views, a picker (search) and an entry form, driven by static/js/encyclopedia_entry_modal.js.
+Include it after any modal it can open on top of (e.g. review_modal.html), and load
+components/encyclopedia_entry_scripts.html in extra_js.
+{% endcomment %}
+{% load static %}
+{% if user.is_staff %}
+<link rel="stylesheet" href="{% static 'css/encyclopedia_entry_modal.css' %}">
+<div class="modal fade" id="encyclopediaEntryModal" tabindex="-1" aria-labelledby="encyclopediaEntryModalLabel" aria-hidden="true"
+     data-search-url="{% url 'content:api_encyclopedia_search' %}"
+     data-suggest-url="{% url 'content:api_encyclopedia_suggest' %}"
+     data-create-url="{% url 'content:api_encyclopedia_create' %}"
+     data-edit-url="{% url 'content:api_encyclopedia_edit' 0 %}"
+     data-ai-prefill-url="{% url 'content:api_encyclopedia_ai_prefill' %}">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="encyclopediaEntryModalLabel"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Picker view -->
+                <div id="entryPickerView">
+                    <div id="entrySuggestions" class="d-none">
+                        <h6 class="mb-2">Suggested Matches</h6>
+                        <div id="entrySuggestionResults" class="list-group mb-3"></div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="entryPickerSearch" class="form-label"><span id="entryPickerLabel"></span> <strong id="entryPickerSubject"></strong></label>
+                        <input type="text" class="form-control" id="entryPickerSearch" placeholder="Start typing to search..." autocomplete="off">
+                        <div class="form-text">Search by name or description</div>
+                    </div>
+                    <div id="entryPickerResults" class="list-group" style="max-height: 400px; overflow-y: auto;"></div>
+                    <div id="entryPickerStatus" class="text-muted text-center py-3"></div>
+                </div>
+
+                <!-- Form view -->
+                <div id="entryFormView" class="d-none">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <button type="button" class="btn btn-link p-0" id="entryBackToSearch">
+                            <i class="bi bi-arrow-left"></i> Back to search
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary ms-auto" id="entryAiPrefillBtn">
+                            <i class="bi bi-stars"></i> Fill with Claude
+                        </button>
+                    </div>
+                    <div id="entryPlaceholderNotice" class="alert alert-info d-none">
+                        <i class="bi bi-info-circle"></i> This entry is currently a placeholder. Add a description to convert it to a full entry.
+                    </div>
+                    <div id="entryAiWaitNotice" class="alert alert-info py-2 mb-3" style="display: none;">
+                        <i class="bi bi-hourglass-split me-1"></i> Claude is writing the entry — this usually takes 15–30 seconds.
+                    </div>
+                    <form id="entryForm">
+                        {% csrf_token %}
+                        {% include 'components/_encyclopedia_entry_fields.html' %}
+                    </form>
+                    <div id="entryFormError" class="alert alert-danger" role="alert" style="display: none;"></div>
+                    <button type="button" class="btn btn-outline-primary btn-sm d-none" id="entryUseExisting"></button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="entryShowForm">
+                    <i class="bi bi-plus-circle"></i> New Entry
+                </button>
+                <button type="button" class="btn btn-primary d-none" id="entrySaveBtn"></button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}

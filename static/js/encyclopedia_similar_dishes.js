@@ -1,6 +1,5 @@
-// Shared "Similar Dishes Globally" controller for encyclopedia entry forms.
-// Used by the Create/Link modal (encyclopedia_link.js, review_dish_link.js) and the
-// Edit modal (encyclopedia_edit.js). Chips can be "linked" (an existing entry) or
+// "Similar Dishes Globally" controller for the encyclopedia entry form
+// (encyclopedia_entry_modal.js). Chips can be "linked" (an existing entry) or
 // "new placeholder" (not yet a real entry) — unlinked chips get an inline "Link existing"
 // toggle so a mistakenly-unlinked row can be retroactively linked without removing it.
 function createSimilarDishesController(options) {
@@ -114,7 +113,7 @@ function createSimilarDishesController(options) {
                 return `
                     <div class="d-flex align-items-center gap-2 mb-1" data-row-id="${dish.rowId}">
                         <span class="badge bg-success d-flex align-items-center gap-1" style="font-size:0.85rem;padding:0.4rem 0.65rem;">
-                            <i class="bi bi-book"></i> ${dish.name}
+                            <i class="bi bi-book"></i> ${escapeHtml(dish.name)}
                         </span>
                         ${removeBtn}
                     </div>`;
@@ -124,7 +123,7 @@ function createSimilarDishesController(options) {
                     <span class="badge bg-warning text-dark" style="font-size:0.85rem;padding:0.4rem 0.65rem;">
                         <i class="bi bi-plus-circle"></i> New placeholder
                     </span>
-                    <span>${dish.name}</span>
+                    <span>${escapeHtml(dish.name)}</span>
                     <button type="button" class="badge bg-secondary border-0 link-similar-row-btn text-white"
                             data-row-id="${dish.rowId}"
                             style="font-size:0.75rem;padding:0.3rem 0.5rem;cursor:pointer;">
@@ -185,10 +184,10 @@ function createSimilarDishesController(options) {
                                 <button type="button" class="list-group-item list-group-item-action inline-similar-result"
                                         data-row-id="${rowId}"
                                         data-entry-id="${entry.id}"
-                                        data-entry-name="${entry.name}">
+                                        data-entry-name="${escapeHtml(entry.name)}">
                                     <div class="d-flex w-100 justify-content-between">
-                                        <span>${entry.name}</span>
-                                        ${entry.cuisine_type ? `<small class="badge bg-info">${entry.cuisine_type}</small>` : ''}
+                                        <span>${escapeHtml(entry.name)}</span>
+                                        ${entry.cuisine_type ? `<small class="badge bg-info">${escapeHtml(entry.cuisine_type)}</small>` : ''}
                                     </div>
                                 </button>
                             `).join('');
@@ -262,12 +261,12 @@ function createSimilarDishesController(options) {
                         searchResults.innerHTML = data.results.map(entry => `
                             <button type="button" class="list-group-item list-group-item-action similar-dish-result"
                                     data-similar-id="${entry.id}"
-                                    data-similar-name="${entry.name}">
+                                    data-similar-name="${escapeHtml(entry.name)}">
                                 <div class="d-flex w-100 justify-content-between">
-                                    <span>${entry.name}</span>
-                                    ${entry.cuisine_type ? `<small class="badge bg-info">${entry.cuisine_type}</small>` : ''}
+                                    <span>${escapeHtml(entry.name)}</span>
+                                    ${entry.cuisine_type ? `<small class="badge bg-info">${escapeHtml(entry.cuisine_type)}</small>` : ''}
                                 </div>
-                                ${entry.hierarchy ? `<small class="text-muted">${entry.hierarchy}</small>` : ''}
+                                ${entry.hierarchy ? `<small class="text-muted">${escapeHtml(entry.hierarchy)}</small>` : ''}
                             </button>
                         `).join('');
 

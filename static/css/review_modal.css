@@ -567,42 +567,6 @@
     cursor: not-allowed;
 }
 
-/* Encyclopedia Search Modal */
-#reviewEncyclopediaSearchModal .modal-dialog {
-    max-width: 700px;
-}
-
-#reviewEncyclopediaSearchResults {
-    border: 1px solid #dee2e6;
-    border-radius: 0.375rem;
-}
-
-#reviewEncyclopediaSearchResults:empty {
-    border: none;
-}
-
-#reviewEncyclopediaSearchResults .list-group-item {
-    cursor: pointer;
-    border-left: 3px solid transparent;
-    transition: all 0.2s ease;
-}
-
-#reviewEncyclopediaSearchResults .list-group-item:hover {
-    background-color: #f8f9fa;
-    border-left-color: #0d6efd;
-}
-
-#reviewEncyclopediaSearchResults .list-group-item.active {
-    background-color: #e7f1ff;
-    border-left-color: #0d6efd;
-}
-
-#reviewEncyclopediaSearchStatus {
-    font-size: 0.875rem;
-    color: #6c757d;
-    padding: 0.5rem;
-}
-
 /* Encyclopedia Link Button */
 .link-encyclopedia-btn {
     font-size: 0.875rem;

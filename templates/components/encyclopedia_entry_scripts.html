@@ -1,0 +1,7 @@
+{# Scripts for components/encyclopedia_entry_modal.html. Load Quill and quill-editor.js first. #}
+{% load static %}
+{% if user.is_staff %}
+<script src="{% static 'js/encyclopedia_similar_dishes.js' %}?v={% now "U" %}"></script>
+<script src="{% static 'js/encyclopedia_ai_prefill.js' %}?v={% now "U" %}"></script>
+<script src="{% static 'js/encyclopedia_entry_modal.js' %}?v={% now "U" %}"></script>
+{% endif %}

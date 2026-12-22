@@ -193,7 +193,7 @@ class RestaurantDetailClassificationTest(TestCase):
         response = self.client.get(reverse('content:restaurant_detail', args=[self.restaurant.pk]))
         self.assertContains(response, 'encyclopedia-badge-linked')
         self.assertContains(response, reverse('content:api_restaurant_dish_link', args=[dish.pk]))
-        self.assertContains(response, 'id="encyclopediaLinkModal"')
+        self.assertContains(response, 'id="encyclopediaEntryModal"')
 
     def test_mark_tried_carries_classification_to_menu_item(self):
         dish = RestaurantDish.objects.create(

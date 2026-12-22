@@ -11,11 +11,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const STORAGE_KEY = 'reviewDishEditMode';
 
-    function getCookie(name) {
-        const match = document.cookie.split(';').map(c => c.trim()).find(c => c.startsWith(name + '='));
-        return match ? decodeURIComponent(match.substring(name.length + 1)) : null;
-    }
-
     function readStored() {
         try { return sessionStorage.getItem(STORAGE_KEY) === '1'; } catch (err) { return false; }
     }
@@ -98,7 +93,7 @@ document.addEventListener('DOMContentLoaded', function() {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRFToken': getCookie('csrftoken')
+                'X-CSRFToken': getCsrfToken()
             },
             body: JSON.stringify({ dish_rating: value })
         })
