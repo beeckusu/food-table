@@ -2,11 +2,12 @@ from django.http import JsonResponse
 from django.views import View
 from django.utils.decorators import method_decorator
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.utils.text import slugify
-from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from content.models import Encyclopedia
-import json
+from content.utils.encyclopedia_save import (
+    EntryInputError, clean_text, duplicate_name_payload, find_entry_by_name, parse_json_object, unique_slug,
+    validate_and_save,
+)
 
 
 def is_staff_user(user):
@@ -31,58 +32,28 @@ class EncyclopediaQuickCreateApiView(View):
         }
         """
         try:
-            # Parse request body
-            data = json.loads(request.body)
-
-            # Extract fields
-            name = data.get('name', '').strip()
-            region = data.get('region', '').strip()
+            data = parse_json_object(request)
+            name = clean_text(data, 'name')
+            region = clean_text(data, 'region')
             source_entry_id = data.get('source_entry_id')
 
-            # Validate required fields
             if not name:
                 return JsonResponse({'error': 'Name is required'}, status=400)
 
-            # Check for duplicate name. The existing entry is returned so callers
-            # resolving "unlinked" names can link to it instead of failing.
-            existing = Encyclopedia.objects.filter(name__iexact=name).first()
+            # The existing entry is returned so callers resolving "unlinked" names
+            # can link to it instead of failing.
+            existing = find_entry_by_name(name)
             if existing:
-                return JsonResponse({
-                    'error': f'An encyclopedia entry with the name "{name}" already exists',
-                    'existing_entry': {
-                        'id': existing.id,
-                        'name': existing.name,
-                        'slug': existing.slug,
-                        'is_placeholder': existing.is_placeholder,
-                    },
-                }, status=400)
+                return JsonResponse(duplicate_name_payload(name, existing), status=400)
 
-            # Generate slug
-            base_slug = slugify(name)
-            slug = base_slug
-            counter = 1
-
-            # Handle duplicate slugs by appending a number
-            while Encyclopedia.objects.filter(slug=slug).exists():
-                slug = f"{base_slug}-{counter}"
-                counter += 1
-
-            # Create the placeholder encyclopedia entry
             encyclopedia_entry = Encyclopedia(
                 name=name,
-                slug=slug,
-                description='',  # Empty description for placeholder
-                is_placeholder=True,  # Mark as placeholder
+                slug=unique_slug(name),
+                is_placeholder=True,
                 region=region,
                 created_by=request.user
             )
-
-            # Validate and save
-            try:
-                encyclopedia_entry.full_clean()
-                encyclopedia_entry.save()
-            except ValidationError as e:
-                return JsonResponse({'error': str(e)}, status=400)
+            validate_and_save(encyclopedia_entry)
 
             # Link to source entry as similar dish if provided
             if source_entry_id:
@@ -106,8 +77,8 @@ class EncyclopediaQuickCreateApiView(View):
                 }
             })
 
-        except json.JSONDecodeError:
-            return JsonResponse({'error': 'Invalid JSON'}, status=400)
+        except EntryInputError as e:
+            return JsonResponse({'error': str(e)}, status=400)
         except IntegrityError as e:
             return JsonResponse({'error': f'Database error: {str(e)}'}, status=500)
         except Exception as e:
