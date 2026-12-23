@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 
 from content.forms import OpeningPeriodForm
@@ -15,7 +16,9 @@ from content.utils.opening_hours import (
     period_from_day_and_times,
     periods_from_google,
     restaurants_open_at,
+    restaurants_open_during,
     split_minute_of_week,
+    weekly_hours,
 )
 
 MON, TUE, FRI, SAT, SUN = 0, 1, 4, 5, 6
@@ -138,6 +141,119 @@ class RestaurantsOpenAtTest(TestCase):
         _period(self.lunch, TUE, time(10), time(13))
         names = list(restaurants_open_at(Restaurant.objects.all(), _at(TUE, 12)).values_list('name', flat=True))
         self.assertEqual(names, ['Lunch Spot'])
+
+
+class RestaurantsOpenDuringTest(TestCase):
+    def test_any_time_on_a_day(self):
+        lunch = _restaurant('Lunch Spot')
+        _period(lunch, TUE, time(11), time(15))
+        late = _restaurant('Late Night')
+        _period(late, SUN, time(22), time(3))
+
+        def open_on(weekday):
+            start = minute_of_week(weekday, 0)
+            names = restaurants_open_during(Restaurant.objects.all(), start, start + 24 * 60)
+            return set(names.values_list('name', flat=True))
+
+        self.assertEqual(open_on(TUE), {'Lunch Spot'})
+        self.assertEqual(open_on(SAT), set())
+        # The Sunday overnight period counts for both Sunday and the Monday it runs into
+        self.assertEqual(open_on(SUN), {'Late Night'})
+        self.assertEqual(open_on(MON), {'Late Night'})
+
+
+class WeeklyHoursTest(SimpleTestCase):
+    def _hours(self, *periods):
+        return {day['day']: day['hours'] for day in weekly_hours(periods)}
+
+    def test_days_in_order_with_closed_days_empty(self):
+        days = weekly_hours([period_from_day_and_times(TUE, time(11, 30), time(14))])
+        self.assertEqual([d['day'] for d in days][:2], ['Monday', 'Tuesday'])
+        self.assertEqual(days[0]['hours'], [])
+        self.assertEqual(days[1]['hours'], ['11:30–14:00'])
+
+    def test_two_periods_in_a_day_sorted(self):
+        hours = self._hours(
+            period_from_day_and_times(FRI, time(17), time(22)),
+            period_from_day_and_times(FRI, time(11), time(14)),
+        )
+        self.assertEqual(hours['Friday'], ['11:00–14:00', '17:00–22:00'])
+
+    def test_overnight_listed_under_opening_day(self):
+        hours = self._hours(period_from_day_and_times(SUN, time(22), time(2)))
+        self.assertEqual(hours['Sunday'], ['22:00–02:00'])
+        self.assertEqual(hours['Monday'], [])
+
+    def test_midnight_to_midnight_is_open_24_hours(self):
+        hours = self._hours(period_from_day_and_times(TUE, time(0), time(0)))
+        self.assertEqual(hours['Tuesday'], ['Open 24 hours'])
+
+    def test_open_all_week(self):
+        periods = periods_from_google({'periods': [{'open': {'day': G_SUN}}]})
+        self.assertEqual(set(map(tuple, self._hours(*periods).values())), {('Open 24 hours',)})
+
+    def test_period_longer_than_a_day_is_cut_at_midnight(self):
+        hours = self._hours((minute_of_week(FRI, 8), minute_of_week(SUN, 22)))
+        self.assertEqual(hours['Friday'], ['from 08:00'])
+        self.assertEqual(hours['Saturday'], ['Open 24 hours'])
+        self.assertEqual(hours['Sunday'], ['until 22:00'])
+
+
+@override_settings(GOOGLE_MAPS_API_KEY='')
+class RestaurantPagesHoursTest(TestCase):
+    def setUp(self):
+        User.objects.create_user('viewer', password='pw')
+        self.client.login(username='viewer', password='pw')
+        self.lunch = _restaurant('Lunch Spot')
+        _period(self.lunch, TUE, time(11), time(15))
+        self.late = _restaurant('Late Night')
+        _period(self.late, SUN, time(22), time(3))
+        _restaurant('No Hours')
+
+    def _names(self, **params):
+        response = self.client.get(reverse('content:restaurant_list'), params)
+        return response, {r.name for r in response.context['restaurants']}
+
+    def test_filter_by_day_and_time(self):
+        _, names = self._names(open_day=str(TUE), open_time='12:30')
+        self.assertEqual(names, {'Lunch Spot'})
+
+    def test_filter_by_time_after_midnight_finds_previous_night(self):
+        _, names = self._names(open_day=str(MON), open_time='02:00')
+        self.assertEqual(names, {'Late Night'})
+
+    def test_filter_by_day_only(self):
+        _, names = self._names(open_day=str(MON))
+        self.assertEqual(names, {'Late Night'})
+
+    def test_time_without_day_does_not_filter(self):
+        response, names = self._names(open_time='12:30')
+        self.assertEqual(names, {'Lunch Spot', 'Late Night', 'No Hours'})
+        self.assertFalse(response.context['open_filter_active'])
+
+    def test_filter_reports_restaurants_without_hours(self):
+        response, _ = self._names(open_day=str(TUE), open_time='12:30')
+        self.assertEqual(response.context['without_hours_count'], 1)
+        self.assertContains(response, '1 restaurant with no hours recorded not shown')
+
+    def test_filter_combines_with_excitement_sort(self):
+        # Two matching periods must not change the excitement averages or repeat the restaurant
+        _period(self.lunch, TUE, time(12), time(13))
+        _, names = self._names(open_day=str(TUE), open_time='12:30', sort='excitement_avg')
+        self.assertEqual(names, {'Lunch Spot'})
+
+    def test_detail_page_shows_hours(self):
+        response = self.client.get(reverse('content:restaurant_detail', args=[self.late.pk]))
+        self.assertContains(response, '22:00–03:00')
+        self.assertEqual(response.context['opening_hours'][6]['hours'], ['22:00–03:00'])
+
+    def test_detail_page_without_hours_has_no_hours_card(self):
+        response = self.client.get(reverse('content:restaurant_detail', args=[self.lunch.pk]))
+        self.assertContains(response, 'bi-clock')
+        no_hours = Restaurant.objects.get(name='No Hours')
+        response = self.client.get(reverse('content:restaurant_detail', args=[no_hours.pk]))
+        self.assertIsNone(response.context['opening_hours'])
+        self.assertNotContains(response, 'bi-clock')
 
 
 def _google_response(status=200, body=None):

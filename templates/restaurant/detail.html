@@ -374,8 +374,33 @@
         </div>
     </div>
 
-    <!-- Right column: reviews -->
+    <!-- Right column: hours, other locations, reviews -->
     <div class="col-lg-5">
+        {% if opening_hours %}
+        <div class="card shadow-sm mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-clock"></i> Hours</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-sm table-borderless mb-0">
+                    <tbody>
+                        {% for day in opening_hours %}
+                        <tr>
+                            <th scope="row" class="fw-semibold ps-0" style="width:40%;">{{ day.day }}</th>
+                            <td class="pe-0">
+                                {% for hours in day.hours %}{{ hours }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="text-muted">Closed</span>{% endfor %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <p class="text-muted small mb-0 mt-2">
+                    Local time &middot;
+                    {% if restaurant.hours_source == 'manual' %}entered by hand{% else %}from Google{% if restaurant.hours_fetched_at %}, updated {{ restaurant.hours_fetched_at|date:"M j, Y" }}{% endif %}{% endif %}
+                </p>
+            </div>
+        </div>
+        {% endif %}
         {% if restaurant.is_chain %}
         <div class="card shadow-sm mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">

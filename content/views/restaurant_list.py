@@ -1,4 +1,5 @@
 import unicodedata
+from datetime import datetime
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import ListView
@@ -9,6 +10,7 @@ from django.contrib.postgres.lookups import Unaccent
 from django.db.models import Avg, Count, F, Max, Min, Q, Value
 from django.db.models.functions import Lower, Trim
 from content.models import Restaurant, RestaurantDish
+from content.utils.opening_hours import DAY_NAMES, MINUTES_PER_DAY, minute_of_week, restaurants_open_during
 from content.utils.search import build_prefix_search_query
 
 
@@ -68,10 +70,31 @@ def _location_options(qs, field, selected):
     return options
 
 
+OPEN_FIELDS = ('open_day', 'open_time')
+
+
+def _open_window(params):
+    """
+    The stretch of the week the "open on <day> at <time>" filter asks about, as a
+    (start, end) pair of minutes into the week, or None when no valid day is chosen.
+    A day with no time means open at any point that day; a time with no day is ignored.
+    """
+    day = params.get('open_day', '').strip()
+    if day not in {str(weekday) for weekday in range(len(DAY_NAMES))}:
+        return None
+    weekday = int(day)
+    try:
+        when = datetime.strptime(params.get('open_time', '').strip(), '%H:%M')
+    except ValueError:
+        return weekday * MINUTES_PER_DAY, (weekday + 1) * MINUTES_PER_DAY
+    minute = minute_of_week(weekday, when.hour, when.minute)
+    return minute, minute + 1
+
+
 def _apply_filters(qs, params, exclude=()):
     """
-    Apply the visited/search/location filters from the request's GET params,
-    skipping any location fields named in `exclude`.
+    Apply the visited/search/location/opening-hours filters from the request's GET
+    params, skipping any location or opening-hours fields named in `exclude`.
     """
     visited_param = params.get('visited')
     if visited_param == '1':
@@ -85,6 +108,12 @@ def _apply_filters(qs, params, exclude=()):
         value = params.get(field, '').strip()
         if value and field not in exclude:
             qs = _filter_by_location(qs, field, value)
+    window = None if 'open_day' in exclude else _open_window(params)
+    if window:
+        # A subquery rather than a join, so matching more than one opening period can't
+        # repeat dish rows under the excitement annotations
+        open_ids = restaurants_open_during(Restaurant.objects.all(), *window).values('pk')
+        qs = qs.filter(pk__in=open_ids)
     return qs
 
 
@@ -154,6 +183,16 @@ class RestaurantListView(LoginRequiredMixin, ListView):
         context['sort_query'] = _query_without(params, 'sort')
         context['clear_query'] = _query_without(params, 'q')
         context['page_query'] = _query_without(params)
+        context['day_options'] = list(enumerate(DAY_NAMES))
+        context['open_day'] = params.get('open_day', '').strip()
+        context['open_time'] = params.get('open_time', '').strip()
+        context['open_filter_active'] = _open_window(params) is not None
+        context['open_clear_query'] = _query_without(params, *OPEN_FIELDS)
+        if context['open_filter_active']:
+            # Restaurants with no hours can't match, so say how many the filter hid that way
+            context['without_hours_count'] = _apply_filters(
+                Restaurant.objects.filter(opening_periods__isnull=True), params, exclude=OPEN_FIELDS
+            ).count()
         context['total_count'] = Restaurant.objects.count()
         context['visited_count'] = Restaurant.objects.filter(visited=True).count()
         context['wishlist_count'] = Restaurant.objects.filter(visited=False).count()

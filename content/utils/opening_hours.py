@@ -73,6 +73,70 @@ def periods_from_google(regular_opening_hours):
     return sorted(periods)
 
 
+def _format_minute(value):
+    _, hour, minute = split_minute_of_week(value)
+    return f'{hour:02d}:{minute:02d}'
+
+
+def weekly_hours(periods):
+    """Group (opens_at, closes_at) pairs into seven days for display, Monday first.
+
+    Returns [{'day': 'Monday', 'hours': ['11:30–14:00', '17:00–22:00']}, ...] with an empty
+    list for a closed day. A period of a day or less is listed under the day it opens, so
+    Friday 22:00 to 02:00 reads "22:00–02:00" on Friday. A period longer than a day is cut at
+    each midnight: "from 08:00" on the first day, "Open 24 hours" on each full day and
+    "until 22:00" on the last.
+    """
+    by_day = [[] for _ in DAY_NAMES]
+
+    def add(start, text):
+        by_day[(start // MINUTES_PER_DAY) % 7].append((start % MINUTES_PER_DAY, text))
+
+    for opens_at, closes_at in periods:
+        if closes_at - opens_at <= MINUTES_PER_DAY:
+            if opens_at % MINUTES_PER_DAY == 0 and closes_at - opens_at == MINUTES_PER_DAY:
+                add(opens_at, 'Open 24 hours')
+            else:
+                add(opens_at, f'{_format_minute(opens_at)}–{_format_minute(closes_at)}')
+            continue
+        start = opens_at
+        while start < closes_at:
+            day_end = (start // MINUTES_PER_DAY + 1) * MINUTES_PER_DAY
+            end = min(closes_at, day_end)
+            starts_at_midnight = start % MINUTES_PER_DAY == 0
+            if starts_at_midnight and end == day_end:
+                add(start, 'Open 24 hours')
+            elif starts_at_midnight:
+                add(start, f'until {_format_minute(end)}')
+            else:
+                add(start, f'from {_format_minute(start)}')
+            start = end
+
+    return [
+        {'day': name, 'hours': [text for _, text in sorted(entries)]}
+        for name, entries in zip(DAY_NAMES, by_day)
+    ]
+
+
+def restaurants_open_during(queryset, start, end):
+    """Restaurants from queryset open at any moment from `start` up to but not including `end`.
+
+    Both are minutes into the week with 0 <= start < end <= MINUTES_PER_WEEK. Restaurants
+    with no stored hours never match, so this cannot tell closed from unknown.
+    """
+    # A period that runs past the end of Sunday is stored above MINUTES_PER_WEEK, so early
+    # Monday also has to be checked one week later. Q is imported here to keep the rest of
+    # the module free of Django.
+    from django.db.models import Q
+    return queryset.filter(
+        Q(opening_periods__opens_at__lt=end, opening_periods__closes_at__gt=start)
+        | Q(
+            opening_periods__opens_at__lt=end + MINUTES_PER_WEEK,
+            opening_periods__closes_at__gt=start + MINUTES_PER_WEEK,
+        )
+    ).distinct()
+
+
 def restaurants_open_at(queryset, when):
     """Restaurants from queryset with an opening period covering `when`, a naive local datetime.
 
@@ -80,12 +144,4 @@ def restaurants_open_at(queryset, when):
     Restaurants with no stored hours never match, so this cannot tell closed from unknown.
     """
     minute = minute_of_week(when.weekday(), when.hour, when.minute)
-    late = minute + MINUTES_PER_WEEK
-    # A period that runs past the end of Sunday is stored above MINUTES_PER_WEEK, so early
-    # Monday morning also has to be checked one week later. Q is imported here to keep the
-    # rest of the module free of Django.
-    from django.db.models import Q
-    return queryset.filter(
-        Q(opening_periods__opens_at__lte=minute, opening_periods__closes_at__gt=minute)
-        | Q(opening_periods__opens_at__lte=late, opening_periods__closes_at__gt=late)
-    ).distinct()
+    return restaurants_open_during(queryset, minute, minute + 1)

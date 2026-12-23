@@ -6,6 +6,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import HttpResponseForbidden
 from content.models import Restaurant, RestaurantDish, RestaurantDishReference, MenuItem, Review
 from content.forms import RestaurantDishForm
+from content.utils.opening_hours import weekly_hours
 
 
 class RestaurantDetailView(LoginRequiredMixin, DetailView):
@@ -30,6 +31,8 @@ class RestaurantDetailView(LoginRequiredMixin, DetailView):
             'review_dishes'
         ).order_by('-visit_date')
         context['chain_locations'] = restaurant.chain_locations
+        periods = list(restaurant.opening_periods.values_list('opens_at', 'closes_at'))
+        context['opening_hours'] = weekly_hours(periods) if periods else None
         return context
 
 
