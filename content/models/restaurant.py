@@ -13,6 +13,13 @@ _ADDRESS_FIELDS = ('street_address', 'city', 'province', 'country', 'postal_code
 
 
 class Restaurant(models.Model):
+    HOURS_SOURCE_GOOGLE = 'google'
+    HOURS_SOURCE_MANUAL = 'manual'
+    HOURS_SOURCE_CHOICES = [
+        (HOURS_SOURCE_GOOGLE, 'Google Places'),
+        (HOURS_SOURCE_MANUAL, 'Entered by hand'),
+    ]
+
     name = models.CharField(max_length=255)
     street_address = models.CharField(max_length=255, blank=True)
     city = models.CharField(max_length=100, blank=True)
@@ -32,6 +39,18 @@ class Restaurant(models.Model):
         related_name='restaurants'
     )
     visited = models.BooleanField(default=False)
+    hours_source = models.CharField(
+        max_length=10,
+        choices=HOURS_SOURCE_CHOICES,
+        blank=True,
+        default='',
+        help_text='Where the opening hours came from. Hand-entered hours are never overwritten by an import.',
+    )
+    hours_fetched_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text='When hours were last fetched from Google, whether or not Google had any.',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     search_vector = SearchVectorField(null=True, blank=True)

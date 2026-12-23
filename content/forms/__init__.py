@@ -7,6 +7,7 @@ from .review_filter import ReviewFilterForm
 from .review_dish_filter import ReviewDishFilterForm
 from .restaurant import RestaurantForm, RestaurantDishForm, RestaurantDishInlineForm
 from .food_festival import FoodFestivalForm
+from .opening_period import OpeningPeriodForm
 
 __all__ = [
     'ReviewFilterForm',
@@ -15,4 +16,5 @@ __all__ = [
     'RestaurantDishForm',
     'RestaurantDishInlineForm',
     'FoodFestivalForm',
+    'OpeningPeriodForm',
 ]
