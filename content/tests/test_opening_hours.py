@@ -199,6 +199,27 @@ class ImportRestaurantHoursCommandTest(TestCase):
         self.assertEqual(r.opening_periods.count(), 0)
         self.assertIsNotNone(r.hours_fetched_at)
 
+    def test_city_limits_import_to_the_named_cities(self, mock_get, _sleep):
+        _restaurant('Downtown', google_place_id='d', city='Old Toronto')
+        _restaurant('East', google_place_id='e', city='Scarborough')
+        _restaurant('Elsewhere', google_place_id='x', city='Markham')
+        mock_get.return_value = _google_response(body=WEEKDAY_LUNCH)
+
+        self._run('--city', 'old toronto', '--city', 'Scarborough')
+
+        fetched = {call.args[0].rsplit('/', 1)[-1] for call in mock_get.call_args_list}
+        self.assertEqual(fetched, {'d', 'e'})
+
+    def test_fetches_want_to_go_before_been(self, mock_get, _sleep):
+        _restaurant('A Been', google_place_id='been', visited=True)
+        _restaurant('B Want to Go', google_place_id='want', hours_fetched_at=timezone.now() - timedelta(days=90))
+        mock_get.return_value = _google_response(body=WEEKDAY_LUNCH)
+
+        self._run()
+
+        fetched = [call.args[0].rsplit('/', 1)[-1] for call in mock_get.call_args_list]
+        self.assertEqual(fetched, ['want', 'been'])
+
     def test_skips_manual_pop_up_missing_place_id_and_fresh(self, mock_get, _sleep):
         _restaurant('Manual', google_place_id='m', hours_source=Restaurant.HOURS_SOURCE_MANUAL)
         Restaurant.objects.create(name='Pop', is_pop_up=True, google_place_id='p')

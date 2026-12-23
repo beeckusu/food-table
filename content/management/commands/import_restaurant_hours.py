@@ -38,6 +38,13 @@ class Command(BaseCommand):
             default=None,
             help='Fetch at most this many restaurants, to cap API cost',
         )
+        parser.add_argument(
+            '--city',
+            action='append',
+            default=None,
+            help='Only fetch restaurants in this city, ignoring case. Repeat for several cities; '
+                 'Google often stores a borough such as "Old Toronto" or "Scarborough" as the city.',
+        )
 
     def _safe(self, s):
         enc = getattr(self.stdout, 'encoding', None) or 'ascii'
@@ -93,9 +100,15 @@ class Command(BaseCommand):
             .exclude(is_pop_up=True)
             .exclude(hours_source=Restaurant.HOURS_SOURCE_MANUAL)
             .filter(Q(hours_fetched_at__isnull=True) | Q(hours_fetched_at__lt=stale_before))
-            # Never-fetched first, then oldest, so --limit spends calls where they matter most
-            .order_by(F('hours_fetched_at').asc(nulls_first=True), 'name')
+            # Want to Go before Been, then never-fetched, then oldest, so --limit spends calls
+            # where they matter most
+            .order_by('visited', F('hours_fetched_at').asc(nulls_first=True), 'name')
         )
+        if options['city']:
+            in_cities = Q()
+            for city in options['city']:
+                in_cities |= Q(city__iexact=city.strip())
+            restaurants = restaurants.filter(in_cities)
         if options['limit'] is not None:
             restaurants = restaurants[:options['limit']]
         restaurants = list(restaurants)
